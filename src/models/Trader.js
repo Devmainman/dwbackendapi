@@ -56,7 +56,9 @@ const traderSchema = new mongoose.Schema({
   },
 
   socialStats: {
-    activeCopiers: { type: Number, default: 0 },
+    activeCopiers: { type: Number, default: 0 },          // real open copies (admin stats, commissions)
+    baseCopiers: { type: Number, default: 0, min: 0 },    // community copiers shown on top; moves over time
+    copiersTickAt: { type: Date, default: null },
     totalCopiers: { type: Number, default: 0 },
     totalCopiedAmount: { type: Number, default: 0 },
     followers: { type: Number, default: 0, min: 0 },      // shown total = baseFollowers + real follows
@@ -144,6 +146,63 @@ traderSchema.pre('save', function setStartFollowers(next) {
 });
 
 const Trader = mongoose.model('Trader', traderSchema);
+
+/* ---------- Copier counts that move on their own ----------
+ * Each trader shows real copies plus a community count that drifts every few minutes.
+ * The drift leans up when the trader's last 7 days are profitable and down when they are
+ * not, and stays between 1% and 8% of the trader's followers, so a trader with a bigger
+ * audience and better recent results has more copiers. Computed from elapsed time, so it
+ * keeps moving on serverless hosts without a background job. */
+const COPIER_TICK_MS = 10 * 60 * 1000;   // one move every 10 minutes
+const MAX_TICKS = 36;                    // catch up at most 6 hours after a long pause
+const copierBounds = (t) => {
+  const f = t.socialStats?.followers || MIN_FOLLOWERS;
+  return [Math.max(5, Math.round(f * 0.01)), Math.max(10, Math.round(f * 0.08))];
+};
+export function nextCopiers(t, now = Date.now()) {
+  const [lo, hi] = copierBounds(t);
+  let base = t.socialStats?.baseCopiers || 0;
+  const last = t.socialStats?.copiersTickAt ? new Date(t.socialStats.copiersTickAt).getTime() : 0;
+  if (!base || base < lo || base > hi) {
+    base = Math.round(lo + (hi - lo) * (0.2 + Math.random() * 0.4)); // first time: lower-middle of the range
+    return { base, at: now };
+  }
+  const ticks = Math.min(MAX_TICKS, Math.floor((now - last) / COPIER_TICK_MS));
+  if (ticks < 1) return null;
+  const weekly = Number(t.performance?.weeklyProfit) || 0;
+  const pUp = weekly > 0 ? 0.6 : weekly < 0 ? 0.4 : 0.5;
+  const step = Math.max(1, Math.round(base * 0.02));
+  for (let i = 0; i < ticks; i++) {
+    const size = 1 + Math.floor(Math.random() * step);
+    base += Math.random() < pUp ? size : -size;
+    base = Math.min(hi, Math.max(lo, base));
+  }
+  return { base, at: last + ticks * COPIER_TICK_MS };
+}
+
+/** Moves every active trader's community copiers forward to now. At most once a minute per process. */
+let copiersRanAt = 0;
+let copiersRun = null;
+export function refreshCopierCounts() {
+  if (copiersRun) return copiersRun;
+  if (Date.now() - copiersRanAt < 60 * 1000) return Promise.resolve();
+  copiersRun = (async () => {
+    const list = await Trader.find({ isActive: true })
+      .select('socialStats.followers socialStats.baseCopiers socialStats.copiersTickAt performance.weeklyProfit').lean();
+    const now = Date.now();
+    const ops = [];
+    for (const t of list) {
+      const n = nextCopiers(t, now);
+      if (n) ops.push({ updateOne: { filter: { _id: t._id }, update: { $set: { 'socialStats.baseCopiers': n.base, 'socialStats.copiersTickAt': new Date(n.at) } } } });
+    }
+    if (ops.length) await Trader.bulkWrite(ops);
+    copiersRanAt = now;
+  })().catch((e) => console.error('refreshCopierCounts failed', e.message)).finally(() => { copiersRun = null; });
+  return copiersRun;
+}
+
+/** Copiers to show users: real open copies plus the community count. */
+export const shownCopiers = (t, real = t.socialStats?.activeCopiers || 0) => (t.socialStats?.baseCopiers || 0) + real;
 
 /** Gives traders created before the floor existed (or inserted without save hooks) their starting audience. Runs once per process. */
 let floorDone = null;

@@ -1,5 +1,5 @@
 // User-facing copy trading API. All money movement lives in services/copyTradingEngine.js.
-import Trader, { traderBadge, ensureFollowerFloor } from '../models/Trader.js';
+import Trader, { traderBadge, ensureFollowerFloor, refreshCopierCounts, shownCopiers } from '../models/Trader.js';
 import TraderFollow from '../models/TraderFollow.js';
 import MasterTrade from '../models/MasterTrade.js';
 import CopyTrade from '../models/CopyTrade.js';
@@ -17,7 +17,7 @@ const SORTS = {
   roi: { 'performance.roi': -1 },
   monthly: { 'performance.monthlyProfit': -1 },
   winRate: { 'performance.winRate': -1 },
-  copiers: { 'socialStats.activeCopiers': -1 },
+  copiers: { 'socialStats.baseCopiers': -1, 'socialStats.activeCopiers': -1 },
   followers: { 'socialStats.followers': -1 },
   drawdown: { 'performance.maxDrawdown': 1 },
   newest: { joinedDate: -1 }
@@ -52,7 +52,7 @@ const publicTrader = (t, extra = {}) => ({
     lastTradeAt: t.performance?.lastTradeAt || null,
     sparkline: (t.performance?.equityCurve || []).slice(-30).map((p) => p.value)
   },
-  copiers: t.socialStats?.activeCopiers || 0,
+  copiers: shownCopiers(t),
   commissionRate: t.settings?.commissionRate || 0,
   acceptingCopiers: t.isActive && t.settings?.allowCopying !== false,
   joinedDate: t.joinedDate,
@@ -68,6 +68,7 @@ const publicTrader = (t, extra = {}) => ({
 /** GET /api/copy-trading/traders?search=&sort=&risk=&market= */
 export const listTraders = handler(async (req, res) => {
   await ensureFollowerFloor();
+  await refreshCopierCounts();
   const filter = { isActive: true };
   if (req.query.search) {
     const rx = new RegExp(escapeRegex(req.query.search), 'i');
@@ -109,6 +110,7 @@ export const listTraders = handler(async (req, res) => {
 /** GET /api/copy-trading/traders/:traderId — profile, equity curve, open trades, recent history */
 export const getTrader = handler(async (req, res) => {
   await ensureFollowerFloor();
+  await refreshCopierCounts();
   const trader = await Trader.findOne({ traderId: asString(req.params.traderId, 60), isActive: true }).lean();
   if (!trader) throw new HttpError(404, 'Trader not found');
   const user = await User.findById(req.user.id).select('currency balance');
@@ -139,7 +141,7 @@ export const getTrader = handler(async (req, res) => {
         isFollowing: !!isFollowing,
         myCopy: myCopy ? { id: myCopy._id, status: myCopy.status } : null
       }),
-      stats: { ...stats, openTrades: open.length, copiers: copierAgg[0]?.count || 0 },
+      stats: { ...stats, openTrades: open.length, copiers: shownCopiers(trader, copierAgg[0]?.count || 0) },
       openTrades: open.map(mapTrade),
       recentTrades: recent.map(mapTrade)
     }

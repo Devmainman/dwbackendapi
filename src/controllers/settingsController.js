@@ -1,95 +1,145 @@
-import Setting from '../models/Setting.js';
+// Admin → Site Settings (GET/POST /api/admin/settings, POST /api/admin/settings/test-email).
+// Only the fields that page edits are accepted; everything else in the Setting document
+// (crypto, rewards, cards, exchange rates, mining catalog...) is managed by its own page
+// and is never touched here.
 import path from 'path';
-import { fileURLToPath } from 'url';
 import fs from 'fs/promises';
+import Setting from '../models/Setting.js';
+import { UPLOAD_ROOT } from '../config/paths.js';
+import { sendMail, MailNotConfigured } from '../services/mailer.js';
 
-// Configure __dirname for ES modules
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const STRINGS = ['websiteName', 'frontendURL', 'logoutUrl', 'smtpHost', 'smtpUsername', 'smtpMailFromName', 'smtpMailFromAddress'];
+const SIGNAL_KEYS = ['trading', 'copyTrading', 'mining', 'tradingPackages'];
+// Same set the global upload filter in app.js allows (no SVG: it can carry scripts).
+const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Get settings
-export const getSettings = async (req, res) => {
+class BadInput extends Error {}
+
+const getDoc = async () => (await Setting.findOne()) || Setting.create({});
+
+/** The settings as the admin page sees them: the SMTP password is never sent back. */
+const forAdmin = (doc) => {
+  const s = doc.toObject ? doc.toObject() : { ...doc };
+  const hasSmtpPassword = !!s.smtpPassword;
+  delete s.smtpPassword;
+  return { ...s, hasSmtpPassword };
+};
+
+const num = (v, label, { min = 0, max = Infinity, int = false } = {}) => {
+  const n = Number(v);
+  if (v === '' || v === null || !Number.isFinite(n) || n < min || n > max || (int && !Number.isInteger(n))) {
+    throw new BadInput(`${label} must be a number${max < Infinity ? ` between ${min} and ${max}` : ` of at least ${min}`}`);
+  }
+  return n;
+};
+
+const url = (v, label) => {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (s.startsWith('/')) return s.slice(0, 500); // relative path, e.g. "/auth"
   try {
-    let settings = await Setting.findOne();
-    
-    // If no settings exist, return default settings
-    if (!settings) {
-      settings = new Setting({});
-      await settings.save();
-    }
-
-    res.json({ 
-      success: true,
-      settings: settings.toObject()
-    });
-  } catch (err) {
-    console.error('Get Settings Error:', err);
-    res.status(500).json({ 
-      success: false,
-      message: 'Error fetching settings',
-      error: process.env.NODE_ENV === 'development' ? err.message : undefined
-    });
+    const u = new URL(s);
+    if (!['http:', 'https:'].includes(u.protocol)) throw new Error();
+    return s.slice(0, 500);
+  } catch {
+    throw new BadInput(`${label} must be a full link starting with https:// (or a path starting with /)`);
   }
 };
 
-// Save settings
+async function storeImage(file, name) {
+  const ext = IMAGE_TYPES[file.mimetype];
+  if (!ext) throw new BadInput(`${name === 'logo' ? 'Logo' : 'Icon'} must be a PNG, JPG, WebP or GIF image`);
+  if (file.size > MAX_IMAGE_BYTES) throw new BadInput(`${name === 'logo' ? 'Logo' : 'Icon'} must be 2 MB or smaller`);
+  const dir = path.join(UPLOAD_ROOT, 'branding');
+  await fs.mkdir(dir, { recursive: true });
+  const filename = `${name}-${Date.now()}.${ext}`;
+  await file.mv(path.join(dir, filename)); // goes to Blob storage on Vercel (services/storage.js)
+  return `/uploads/branding/${filename}`;
+}
+
+/** Turns the request into a $set for exactly the fields this page owns. */
+async function buildUpdate(body = {}, files = {}) {
+  const set = {};
+  for (const k of STRINGS) {
+    if (body[k] !== undefined) set[k] = String(body[k] ?? '').trim().slice(0, 300);
+  }
+  if (body.frontendURL !== undefined) set.frontendURL = url(body.frontendURL, 'Frontend URL');
+  if (body.logoutUrl !== undefined) set.logoutUrl = url(body.logoutUrl, 'Logout URL');
+  if (set.smtpMailFromAddress && !EMAIL_RX.test(set.smtpMailFromAddress)) throw new BadInput('Mail from address must be a valid email');
+
+  if (body.referralCommission !== undefined) set.referralCommission = num(body.referralCommission, 'Referral commission');
+  if (body.defaultThreshold !== undefined) set.defaultThreshold = num(body.defaultThreshold, 'Default max. threshold');
+  if (body.smtpPort !== undefined && body.smtpPort !== '') set.smtpPort = num(body.smtpPort, 'SMTP port', { min: 1, max: 65535, int: true });
+  if (body.smtpEncryption !== undefined) {
+    if (!['tls', 'ssl', 'none'].includes(body.smtpEncryption)) throw new BadInput('SMTP encryption must be TLS, SSL or None');
+    set.smtpEncryption = body.smtpEncryption;
+  }
+  // Blank password field = keep the saved one.
+  if (typeof body.smtpPassword === 'string' && body.smtpPassword !== '') set.smtpPassword = body.smtpPassword.slice(0, 300);
+  if (body.clearSmtpPassword === true || body.clearSmtpPassword === 'true') set.smtpPassword = '';
+
+  let signal = body.signalStrength;
+  if (typeof signal === 'string') {
+    try { signal = JSON.parse(signal); } catch { throw new BadInput('Signal strength is not valid'); }
+  }
+  if (signal && typeof signal === 'object') {
+    for (const k of SIGNAL_KEYS) {
+      if (signal[k] !== undefined) set[`signalStrength.${k}`] = num(signal[k], 'Signal strength', { min: 0, max: 100 });
+    }
+  }
+
+  if (files.logo) set.logo = await storeImage(files.logo, 'logo');
+  if (files.icon) set.icon = await storeImage(files.icon, 'icon');
+  if (body.removeLogo === true || body.removeLogo === 'true') set.logo = '';
+  if (body.removeIcon === true || body.removeIcon === 'true') set.icon = '';
+  return set;
+}
+
+export const getSettings = async (req, res) => {
+  try {
+    res.json({ success: true, settings: forAdmin(await getDoc()) });
+  } catch (err) {
+    console.error('Get Settings Error:', err);
+    res.status(500).json({ success: false, message: 'Could not load settings' });
+  }
+};
+
 export const saveSettings = async (req, res) => {
   try {
-    const updates = req.body;
-    const files = req.files || {};
-
-    // Handle file uploads (logo and icon)
-    const uploadsDir = path.join(__dirname, '../uploads');
-    await fs.mkdir(uploadsDir, { recursive: true });
-
-    if (files.logo) {
-      const logoPath = path.join(uploadsDir, `logo-${Date.now()}.${files.logo.mimetype.split('/')[1]}`);
-      await files.logo.mv(logoPath);
-      updates.logo = `/uploads/${path.basename(logoPath)}`;
-    }
-
-    if (files.icon) {
-      const iconPath = path.join(uploadsDir, `icon-${Date.now()}.${files.icon.mimetype.split('/')[1]}`);
-      await files.icon.mv(iconPath);
-      updates.icon = `/Uploads/${path.basename(iconPath)}`;
-    }
-
-    // Update or create settings
-    let settings = await Setting.findOne();
-    
-    if (!settings) {
-      settings = new Setting(updates);
-    } else {
-      // Update fields
-      for (const [key, value] of Object.entries(updates)) {
-        if (value !== undefined && value !== null) {
-          // Handle JSON strings from FormData
-          if (typeof value === 'string') {
-          try {
-            settings[key] = JSON.parse(value);
-          } catch {
-            settings[key] = value;
-          }
-        } else {
-          settings[key] = value; // THIS FIXES signalStrength
-        }
-        }
-      }
-    }
-
-    await settings.save();
-
-    res.json({
-      success: true,
-      settings: settings.toObject(),
-      message: 'Settings saved successfully'
-    });
+    const set = await buildUpdate(req.body, req.files || {});
+    await getDoc();
+    const doc = Object.keys(set).length
+      ? await Setting.findOneAndUpdate({}, { $set: set }, { new: true, runValidators: true })
+      : await Setting.findOne();
+    res.json({ success: true, settings: forAdmin(doc), message: 'Settings saved' });
   } catch (err) {
+    if (err instanceof BadInput) return res.status(400).json({ success: false, message: err.message });
     console.error('Save Settings Error:', err);
-    res.status(500).json({ 
-      success: false,
-      message: 'Error saving settings',
-      error: process.env.NODE_ENV === 'development' ? err.message : undefined
+    res.status(500).json({ success: false, message: 'Could not save settings' });
+  }
+};
+
+/** Sends a test email with the saved SMTP settings so the admin can check them. */
+export const sendTestEmail = async (req, res) => {
+  const to = String(req.body?.to || '').trim();
+  if (!EMAIL_RX.test(to)) return res.status(400).json({ success: false, message: 'Enter a valid email address' });
+  try {
+    const s = await Setting.findOne().select('websiteName').lean();
+    const site = s?.websiteName || 'Your site';
+    await sendMail({
+      to,
+      subject: `${site}: test email`,
+      text: `This is a test email from ${site}. Your email settings work.`,
+      html: `<p>This is a test email from <strong>${site.replace(/[<>&]/g, '')}</strong>.</p><p>Your email settings work.</p>`
     });
+    res.json({ success: true, message: `Test email sent to ${to}` });
+  } catch (err) {
+    if (err instanceof MailNotConfigured) {
+      return res.status(400).json({ success: false, message: 'Email is not set up yet: save an SMTP host, password and mail-from address first' });
+    }
+    // SMTP errors (bad login, wrong port...) are what the admin needs to see to fix it.
+    res.status(400).json({ success: false, message: `Could not send: ${String(err.message || err).slice(0, 200)}` });
   }
 };

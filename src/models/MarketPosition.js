@@ -10,7 +10,7 @@ const marketPositionSchema = new mongoose.Schema({
   symbol: { type: String, required: true },        // "BTC/USDT"
   base: { type: String, required: true },
   quote: { type: String, required: true },
-  kind: { type: String, enum: ['crypto', 'forex'], required: true },
+  kind: { type: String, enum: ['crypto', 'forex', 'commodities', 'indices', 'bonds', 'etfs', 'futures'], required: true },
   side: { type: String, enum: ['long', 'short'], required: true },
   margin: { type: Number, required: true, min: 0 }, // user currency
   currency: { type: String, uppercase: true, required: true },

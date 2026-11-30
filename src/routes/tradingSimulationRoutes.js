@@ -2,12 +2,14 @@
 import express from 'express';
 import { moneyLimiter } from '../middleware/security.js';
 import {
-  quotes, openPosition, closePosition, updateStops, listPositions, listHistory
+  quotes, instruments, candles, openPosition, closePosition, updateStops, listPositions, listHistory
 } from '../controllers/marketTradingController.js';
 
 const router = express.Router();
 
 router.get('/quotes', quotes);
+router.get('/instruments', instruments);
+router.get('/candles', candles);
 router.post('/open', moneyLimiter, openPosition);
 router.get('/positions', listPositions);
 router.get('/history', listHistory);

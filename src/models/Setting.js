@@ -7,7 +7,7 @@ const settingSchema = new mongoose.Schema({
   dashboardTheme: { type: String, enum: ['amber', 'classic-blue', 'navy', 'gold', 'silver'], default: 'amber' },
 
   // URLs
-  frontendURL: { type: String, default: 'http://localhost:5000/api/admin/login' },
+  frontendURL: { type: String, default: '' },
   websiteUrl: { type: String, default: '' },
   logoutUrl: { type: String, default: '' },
 
@@ -42,7 +42,7 @@ const settingSchema = new mongoose.Schema({
   default: {}   // e.g. { USD: { CNY: 7.25, NGN: 1600 } }
 },
 
-  adminEmail: { type: String, default: 'nojigpotal@gmail.com' },
+  adminEmail: { type: String, default: '' },
 
   // SIGNAL STRENGTH CONTROLS
   signalStrength: {
@@ -101,12 +101,12 @@ const settingSchema = new mongoose.Schema({
   referralStatus: { type: Boolean, default: false },
 
   // SMTP
-  smtpHost: { type: String, default: 'sandbox.smtp.mbiltrap.io' },
-  smtpPort: { type: Number, default: 2525 },
+  smtpHost: { type: String, default: '' },
+  smtpPort: { type: Number, default: 587 },
   smtpEncryption: { type: String, default: 'tls' },
-  smtpUsername: { type: String, default: '58d43f5520c0e' },
-  smtpMailFromName: { type: String, default: 'Net-TradersRx' },
-  smtpMailFromAddress: { type: String, default: 'support@net-tradersfx.org' },
+  smtpUsername: { type: String, default: '' },
+  smtpMailFromName: { type: String, default: '' },
+  smtpMailFromAddress: { type: String, default: '' },
   smtpPassword: { type: String, default: '' }
 
 }, { timestamps: true });

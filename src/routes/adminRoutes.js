@@ -42,7 +42,7 @@ import {
   getPopupMessages,
 } from '../controllers/assignmentController.js';
 
-import { getSettings, saveSettings } from '../controllers/settingsController.js';
+import { getSettings, saveSettings, sendTestEmail } from '../controllers/settingsController.js';
 
 import {
   getDashboardStats,
@@ -80,6 +80,7 @@ router.patch('/users/:id/wallet', updateWalletBalance);
 // New settings routes
 router.get('/settings', authenticate, isAdmin, getSettings);
 router.post('/settings', authenticate, isAdmin, saveSettings);
+router.post('/settings/test-email', authenticate, isAdmin, sendTestEmail);
 
 // Popup routes
 router.get('/popup-forms', getPopupForms);

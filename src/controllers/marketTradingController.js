@@ -8,7 +8,8 @@ import { parseAmount, round2 } from '../utils/money.js';
 import { withTransaction, debitUser, creditUser, recordTransaction, HttpError } from '../utils/wallet.js';
 import { handler, loadActiveUser, paging } from '../services/productService.js';
 import { notifyUser } from '../services/notificationService.js';
-import { getQuote, getQuotes, parseSymbol } from '../services/marketData.js';
+import { getQuote, getQuotes } from '../services/marketData.js';
+import { listInstruments, getInstrumentCandles } from '../services/instrumentPrices.js';
 import { usdToCurrency } from '../services/priceService.js';
 
 const MAX_LEVERAGE = 20;
@@ -57,6 +58,19 @@ export const quotes = handler(async (req, res) => {
   res.json({ success: true, data: { quotes: q, currency: user?.currency || 'USD', usdRate: fx.rate, at: Date.now() } });
 });
 
+/** GET /api/trading/market/instruments — forex, commodities, indices, bonds, ETFs and futures, grouped. */
+export const instruments = handler(async (req, res) => {
+  res.json({ success: true, data: { groups: await listInstruments() } });
+});
+
+/** GET /api/trading/market/candles?symbol=XAU/USD&range=1D — chart points for a catalog instrument. */
+export const candles = handler(async (req, res) => {
+  const range = ['1H', '1D', '1W', '1M'].includes(req.query.range) ? req.query.range : '1D';
+  const data = await getInstrumentCandles(String(req.query.symbol || ''), range).catch(() => null);
+  if (!data) throw new HttpError(404, 'No chart for this market right now');
+  res.json({ success: true, data });
+});
+
 /** POST /api/trading/market/open  { symbol, side: 'buy'|'sell', amount, leverage?, takeProfit?, stopLoss? } */
 export const openPosition = handler(async (req, res) => {
   const margin = parseAmount(req.body.amount);
@@ -65,12 +79,17 @@ export const openPosition = handler(async (req, res) => {
   const leverage = req.body.leverage === undefined ? 1 : Math.floor(Number(req.body.leverage));
   if (!(leverage >= 1 && leverage <= MAX_LEVERAGE)) throw new HttpError(400, `Leverage must be between 1x and ${MAX_LEVERAGE}x`);
 
-  const { symbol } = parseSymbol(req.body.symbol);
   const user = await loadActiveUser(req.user.id);
   const openCount = await MarketPosition.countDocuments({ user: user._id, status: 'open' });
   if (openCount >= MAX_OPEN) throw new HttpError(400, `You can have at most ${MAX_OPEN} open positions`);
 
-  const q = await getQuote(symbol);
+  const q = await getQuote(req.body.symbol);
+  if (q.enabled === false) throw new HttpError(400, `${q.symbol} is not available for new trades right now`);
+  if (q.marketOpen === false) {
+    const when = q.opensAt && q.opensAt > Date.now() ? ` It opens ${new Date(q.opensAt).toUTCString().replace(':00 GMT', ' UTC')}.` : '';
+    throw new HttpError(400, `The ${q.name || q.symbol} market is closed right now.${when}`);
+  }
+  if (q.maxLeverage && leverage > q.maxLeverage) throw new HttpError(400, `Leverage for ${q.symbol} is at most ${q.maxLeverage}x`);
   const entry = q.price;
   const tp = req.body.takeProfit ? Number(req.body.takeProfit) : null;
   const sl = req.body.stopLoss ? Number(req.body.stopLoss) : null;

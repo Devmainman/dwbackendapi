@@ -87,6 +87,7 @@ import publicSignalPackageRoutes from './routes/publicSignalPackageRoutes.js';
 import adminSignalPackageRoutes from './routes/adminSignalPackageRoutes.js';
 import copiedTradeRoutes from './routes/copiedTradeRoutes.js';
 import adminSettingsRoutes from './routes/adminSettingsRoutes.js';
+import adminInstrumentRoutes from './routes/adminInstrumentRoutes.js';
 
 // New product modules
 import coldStorageRoutes from './routes/coldStorageRoutes.js';
@@ -301,6 +302,7 @@ app.use('/api/admin/signal-packages', adminSignalPackageRoutes);
 app.use('/api/copied-trades', copiedTradeRoutes);
 app.use('/api/admin/traders', legacyTraderRouter);
 app.use('/api/admin/settings', adminSettingsRoutes);
+app.use('/api/admin/instruments', adminInstrumentRoutes);
 
 // New product modules
 app.use('/api/cold-storage', coldStorageRoutes);

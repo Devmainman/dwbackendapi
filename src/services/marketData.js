@@ -1,10 +1,13 @@
 // Server-side market prices for live trading.
 //   Crypto  X/USDT, X/USDC, X/USD  -> Binance spot ticker (cached a few seconds)
 //   Crypto  X/GBP, X/EUR, ...      -> Binance X/USDT converted at the FX rate
-//   Forex   A/B                    -> open.er-api.com USD rates (cached 30 min)
+//   Forex, commodities, indices, bonds, ETFs, futures in the instrument catalog
+//                                  -> Yahoo Finance live quotes (services/instrumentPrices.js)
+//   Other fiat pairs A/B           -> open.er-api.com USD rates (cached 30 min)
 // Every fill and P/L is computed from these prices; the client never sets a price.
 import axios from 'axios';
 import { binanceGet, coinbaseTicker } from './binance.js';
+import { getInstrumentQuotes } from './instrumentPrices.js';
 
 const CRYPTO_TTL = 4000;
 const FX_TTL = 30 * 60 * 1000;
@@ -73,11 +76,15 @@ export const setTestPrice = (symbol, price) => {
 
 /** Quotes for several symbols: { 'BTC/USDT': { price, change, ... } }. Unknown symbols are omitted. */
 export async function getQuotes(rawSymbols) {
+  const list = rawSymbols.slice(0, 60).map((r) => String(r || '').toUpperCase().replace(/\s+/g, ''));
+  // Catalog instruments first (forex, commodities, indices, bonds, ETFs, futures).
+  const instruments = process.env.NODE_ENV === 'test' && testOverrides.size ? {} : await getInstrumentQuotes(list).catch(() => ({}));
   const parsed = [];
-  for (const r of rawSymbols.slice(0, 60)) {
+  for (const r of list) {
+    if (instruments[r]) continue;
     try { parsed.push(parseSymbol(r)); } catch { /* skip */ }
   }
-  const out = {};
+  const out = { ...instruments };
   if (process.env.NODE_ENV === 'test' && testOverrides.size) {
     for (const p of parsed) {
       if (testOverrides.has(p.symbol)) out[p.symbol] = { ...p, price: testOverrides.get(p.symbol), change: 0, source: 'test', at: Date.now() };
@@ -110,6 +117,9 @@ export async function getQuotes(rawSymbols) {
 }
 
 export async function getQuote(raw) {
+  const key = String(raw || '').toUpperCase().replace(/\s+/g, '');
+  const inst = (await getInstrumentQuotes([key]).catch(() => ({})))[key];
+  if (inst) return inst;
   const p = parseSymbol(raw);
   const q = (await getQuotes([p.symbol]))[p.symbol];
   if (!q || !(q.price > 0)) throw new MarketError(`No live price for ${p.symbol} right now`, 503);
