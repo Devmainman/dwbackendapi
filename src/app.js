@@ -88,6 +88,7 @@ import adminSignalPackageRoutes from './routes/adminSignalPackageRoutes.js';
 import copiedTradeRoutes from './routes/copiedTradeRoutes.js';
 import adminSettingsRoutes from './routes/adminSettingsRoutes.js';
 import adminInstrumentRoutes from './routes/adminInstrumentRoutes.js';
+import { nftRouter, adminNftRouter } from './routes/nftRoutes.js';
 
 // New product modules
 import coldStorageRoutes from './routes/coldStorageRoutes.js';
@@ -303,6 +304,8 @@ app.use('/api/copied-trades', copiedTradeRoutes);
 app.use('/api/admin/traders', legacyTraderRouter);
 app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/instruments', adminInstrumentRoutes);
+app.use('/api/admin/nfts', adminNftRouter);
+app.use('/api/nfts', nftRouter);
 
 // New product modules
 app.use('/api/cold-storage', coldStorageRoutes);

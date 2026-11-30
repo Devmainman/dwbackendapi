@@ -31,7 +31,8 @@ export const getSummary = handler(async (req, res) => {
     realEstate: sum('realEstate'),
     copyTrading: sum('copyTrading'),
     trading: sum('trading'),
-    mining: sum('mining')
+    mining: sum('mining'),
+    nfts: sum('nfts')
   };
   res.json({
     success: true,

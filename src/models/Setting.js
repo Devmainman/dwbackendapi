@@ -28,6 +28,11 @@ const settingSchema = new mongoose.Schema({
     convertEnabled: { type: Boolean, default: true },   // fiat <-> crypto conversion
     convertFeePercent: { type: Number, default: 0, min: 0, max: 10 }
   },
+  // NFT marketplace (controllers/nftController.js).
+  nft: {
+    enabled: { type: Boolean, default: true },
+    resaleFeePercent: { type: Number, default: 2.5, min: 0, max: 50 } // taken from the seller on user-to-user sales
+  },
   // Trader reward program (see controllers/rewardController.js).
   rewardProgram: {
     enabled: { type: Boolean, default: false },

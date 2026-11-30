@@ -54,7 +54,7 @@ export const getTransactions = async (req, res) => {
         id: t._id,
         type: t.type,
         label: describe(t),
-        direction: (t.type === 'crypto_convert' ? t.metadata?.direction === 'crypto_to_fiat' : INFLOW.has(t.type)) ? 'in' : 'out',
+        direction: (t.type === 'crypto_convert' ? t.metadata?.direction === 'crypto_to_fiat' : (INFLOW.has(t.type) || t.metadata?.direction === 'in')) ? 'in' : 'out',
         amount: t.amount,
         currency: t.currency,
         status: t.status,

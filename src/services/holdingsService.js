@@ -9,6 +9,7 @@ import CopyTrade from '../models/CopyTrade.js';
 import MiningReward from '../models/MiningReward.js';
 import { StockHolding } from '../models/Stock.js';
 import { CryptoAsset, CryptoWallet } from '../models/Crypto.js';
+import { NftItem } from '../models/Nft.js';
 import { getCryptoPrices } from './cryptoMarket.js';
 import { StakePosition } from '../models/Staking.js';
 import { PropertyInvestment } from '../models/RealEstate.js';
@@ -30,7 +31,8 @@ export const GROUPS = {
   trading: { label: 'Trading', color: '#8b5cf6' },
   copyTrading: { label: 'Copy trading', color: '#ec4899' },
   coldStorage: { label: 'Cold storage', color: '#22d3ee' },
-  mining: { label: 'Mining', color: '#84cc16' }
+  mining: { label: 'Mining', color: '#84cc16' },
+  nfts: { label: 'NFTs', color: '#a855f7' }
 };
 
 export async function buildHoldings(userId) {
@@ -45,7 +47,7 @@ export async function buildHoldings(userId) {
     return round2((Number(amount) || 0) * rateCache.get(key));
   };
 
-  const [vaults, holdings, stakes, props, trades, positions, copiesRaw, rewards, base, coinWallets] = await Promise.all([
+  const [vaults, holdings, stakes, props, trades, positions, copiesRaw, rewards, base, coinWallets, nfts] = await Promise.all([
     ColdStorageVault.find({ user: userId, status: { $ne: 'closed' } }).lean(),
     StockHolding.find({ user: userId, shares: { $gt: 0 } }).populate('stock', 'symbol name price previousClose logo').lean(),
     StakePosition.find({ user: userId, status: 'active' }).lean(),
@@ -55,7 +57,8 @@ export async function buildHoldings(userId) {
     CopyTrade.find({ userId, isOpen: true }).lean(),
     MiningReward.find({ userId, status: 'pending' }).lean(),
     getBaseCurrency(),
-    CryptoWallet.find({ user: userId, balance: { $gt: 0 } }).lean()
+    CryptoWallet.find({ user: userId, balance: { $gt: 0 } }).lean(),
+    NftItem.find({ owner: userId, status: 'owned' }).lean()
   ]);
 
   const [stakePrices, quotes, copies] = await Promise.all([
@@ -86,6 +89,13 @@ export async function buildHoldings(userId) {
         value, cost: null, dayChange: change, detail: p ? (change != null ? `${change >= 0 ? '+' : ''}${change}% today` : null) : 'Price unavailable', link: '/wallet'
       });
     }
+  }
+
+  // NFTs: valued at the marketplace's current price for the item; cost is what the user paid.
+  for (const n of nfts) {
+    const value = await toUser(n.price, base); // eslint-disable-line no-await-in-loop
+    const cost = n.lastSalePrice != null ? await toUser(n.lastSalePrice, base) : null; // eslint-disable-line no-await-in-loop
+    push({ id: String(n._id), group: 'nfts', name: n.name, symbol: 'NFT', icon: n.image, value, cost, detail: n.forSale ? `${n.collectionName} · listed for sale` : n.collectionName, link: '/nfts?tab=mine' });
   }
 
   for (const h of holdings) {
