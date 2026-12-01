@@ -1,5 +1,6 @@
 // routes/withdrawalRoutes.js
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { 
   createWithdrawal,
   getUserWithdrawals,
@@ -12,7 +13,7 @@ const router = express.Router();
 // Protected routes
 router.use(authenticate);
 
-router.post('/', createWithdrawal);
+router.post('/', requireSignal('withdrawal'), createWithdrawal);
 router.get('/', getUserWithdrawals);
 router.put('/:id/status', isAdmin, updateWithdrawalStatus); // admin only
 

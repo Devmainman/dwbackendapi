@@ -50,11 +50,30 @@ const settingSchema = new mongoose.Schema({
   adminEmail: { type: String, default: '' },
 
   // SIGNAL STRENGTH CONTROLS
+  // Signal each action uses (0 = free; for live crypto trading 0 means trading is off).
+  // Keys match services/signal.js SIGNAL_FEATURES.
   signalStrength: {
-    trading: { type: Number, default: 0 },          // Manual trading
-    copyTrading: { type: Number, default: 0 },      // Copy trading
-    tradingPackages: { type: Number, default: 0 },  // Bot / packages
-    mining: { type: Number, default: 0 }            // Mining
+    trading: { type: Number, default: 0 },          // live crypto trading (per trade)
+    forex: { type: Number, default: 0 },
+    commodities: { type: Number, default: 0 },
+    indices: { type: Number, default: 0 },
+    bonds: { type: Number, default: 0 },
+    etfs: { type: Number, default: 0 },
+    futures: { type: Number, default: 0 },
+    copyTrading: { type: Number, default: 0 },      // needed to start copying
+    aiTrader: { type: Number, default: 0 },
+    mining: { type: Number, default: 0 },
+    tradingPackages: { type: Number, default: 0 },  // investment plans
+    stocks: { type: Number, default: 0 },
+    staking: { type: Number, default: 0 },
+    realEstate: { type: Number, default: 0 },
+    nft: { type: Number, default: 0 },
+    deposit: { type: Number, default: 0 },
+    withdrawal: { type: Number, default: 0 },
+    coldStorage: { type: Number, default: 0 },
+    cards: { type: Number, default: 0 },
+    rewardClaim: { type: Number, default: 0 },
+    walletConnect: { type: Number, default: 0 }
   },
 
   // Product configuration (new modules)

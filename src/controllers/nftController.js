@@ -176,11 +176,18 @@ export const buyNft = handler(async (req, res) => {
 
   if (result.resale && result.sellerGot) {
     Promise.resolve(notify(result.sellerId, {
+      type: 'nft',
       title: 'Your NFT sold',
       content: `${result.claimed.name} sold for ${result.sellerGot.amount} ${result.sellerGot.currency} (after the platform fee).`,
       link: '/nfts?tab=activity'
     })).catch(() => {});
   }
+  Promise.resolve(notify(buyer._id, {
+    type: 'nft',
+    title: 'NFT purchased',
+    content: `You bought ${result.claimed.name} (${result.claimed.collectionName}) for ${result.pay} ${buyer.currency}. It's in My NFTs.`,
+    link: '/nfts?tab=mine'
+  })).catch(() => {});
   res.status(201).json({ success: true, message: `You bought ${result.claimed.name}`, data: { id: result.claimed._id, paid: result.pay, currency: buyer.currency } });
 });
 
@@ -202,7 +209,9 @@ export const listForSale = handler(async (req, res) => {
   );
   if (!it) throw new HttpError(404, 'You do not own this NFT');
   const fee = round2(price * (cfg.resaleFeePercent / 100));
-  res.json({ success: true, message: `${it.name} is listed for ${round2(price)} ${user.currency}. You get ${round2(price - fee)} ${user.currency} when it sells.` });
+  const listed = `${it.name} is listed for ${round2(price)} ${user.currency}. You get ${round2(price - fee)} ${user.currency} when it sells.`;
+  Promise.resolve(notify(user._id, { type: 'nft', title: 'NFT listed for sale', content: listed, link: '/nfts?tab=mine' })).catch(() => {});
+  res.json({ success: true, message: listed });
 });
 
 /** POST /api/nfts/:id/unlist */
@@ -214,6 +223,7 @@ export const unlist = handler(async (req, res) => {
     { new: true }
   );
   if (!it) throw new HttpError(404, 'This NFT is not listed');
+  Promise.resolve(notify(req.user.id, { type: 'nft', title: 'NFT listing removed', content: `${it.name} is no longer for sale.`, link: '/nfts?tab=mine' })).catch(() => {});
   res.json({ success: true, message: `${it.name} is no longer for sale` });
 });
 

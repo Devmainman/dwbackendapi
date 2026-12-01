@@ -10,6 +10,7 @@ import { signup, login, getCurrentUser, changePassword, submitPopupForm, payPopu
 import { forgotPassword, resetPassword } from '../controllers/passwordResetController.js';
 import { getActivePopup, completePopup, getAvailablePopupForms, getAvailablePopupInvoices, acknowledgePopupMessage, getAvailablePopupMessages } from '../controllers/popupController.js';
 import { markPackageUpgradeStarted } from '../controllers/userController.js';
+import { uploadProfilePhoto, removeProfilePhoto, getMyAvatar } from '../controllers/profilePhotoController.js';
 
 const router = express.Router();
 
@@ -66,6 +67,9 @@ router.post('/reset-password', resetPassword);
 router.post('/refresh', refreshSession);
 router.get('/me', authenticate, getCurrentUser);
 router.post('/change-password', authenticate, changePassword);
+router.post('/me/photo', authenticate, uploadProfilePhoto);
+router.delete('/me/photo', authenticate, removeProfilePhoto);
+router.get('/me/avatar', authenticate, getMyAvatar);
 
 router.post('/logout', authenticate, (req, res) => {
   return res.json({

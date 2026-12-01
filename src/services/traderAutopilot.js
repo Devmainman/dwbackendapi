@@ -13,6 +13,7 @@ import Trader from '../models/Trader.js';
 import MasterTrade from '../models/MasterTrade.js';
 import { binanceGet } from './binance.js';
 import { getQuote } from './marketData.js';
+import { instrumentMap, instrumentCloses, instrumentSymbols } from './instrumentPrices.js';
 import { openMasterTrade, closeMasterTrade, updateMarkPrice, recomputeTraderStats } from './copyTradingEngine.js';
 
 const KLINE_TTL = 50 * 1000;
@@ -25,7 +26,16 @@ export const normalizeSymbol = (raw) => {
   return m ? `${m[1]}/USDT` : null;
 };
 
+/** A crypto pair (BTC/USDT) or a catalog market (XAU/USD, US500, SPY...), or null. */
+export async function resolveSymbol(raw) {
+  const crypto = normalizeSymbol(raw);
+  if (crypto) return crypto;
+  const s = String(raw || '').toUpperCase().replace(/\s+/g, '');
+  return (await instrumentMap({ includeDisabled: true })).has(s) ? s : null;
+}
+
 async function closes(symbol, interval) {
+  if (!normalizeSymbol(symbol)) return instrumentCloses(symbol, interval);
   const key = `${symbol}|${interval}`;
   const hit = klineCache.get(key);
   if (hit && Date.now() - hit.at < KLINE_TTL) return hit.closes;
@@ -70,11 +80,11 @@ export async function analyse(symbol, { strategy = 'trend', timeframe = '15m' } 
   const r = rsi(c, 14);
   let signal = null;
   if (strategy === 'reversal') {
-    if (r < 30) signal = 'buy';
-    else if (r > 70) signal = 'sell';
+    if (r < 38) signal = 'buy';
+    else if (r > 62) signal = 'sell';
   } else {
-    if (fast > slow && last > fast && r >= 50 && r <= 70) signal = 'buy';
-    else if (fast < slow && last < fast && r >= 30 && r <= 50) signal = 'sell';
+    if (fast > slow && last >= fast * 0.999 && r >= 45 && r <= 75) signal = 'buy';
+    else if (fast < slow && last <= fast * 1.001 && r >= 25 && r <= 55) signal = 'sell';
   }
   // Signal against an open trade (used to exit early).
   const against = (side) => (strategy === 'reversal'
@@ -88,7 +98,7 @@ const fmt = (n) => (n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecis
 /** One autopilot pass for one trader. Returns what it did. */
 const CONFIG_DEFAULTS = {
   strategy: 'trend', timeframe: '15m', allocationPercent: 10, leverage: 1, takeProfitPercent: 2,
-  stopLossPercent: 1, maxHoldHours: 24, maxOpenTrades: 2, cooldownMinutes: 30
+  stopLossPercent: 1, maxHoldHours: 8, maxOpenTrades: 3, cooldownMinutes: 10
 };
 
 export async function runTrader(trader) {
@@ -133,9 +143,12 @@ export async function runTrader(trader) {
   const stillOpen = await MasterTrade.find({ traderId: trader.traderId, status: 'open' }).select('symbol').lean();
   let room = (cfg.maxOpenTrades || 1) - stillOpen.length;
   const busy = new Set(stillOpen.map((t) => t.symbol));
-  for (const raw of cfg.symbols || []) {
+  // Scan in a random order so a trader's activity spreads across all its markets.
+  const scanList = [...(cfg.symbols || [])].sort(() => Math.random() - 0.5);
+  for (const raw of scanList) {
     if (room <= 0) break;
-    const symbol = normalizeSymbol(raw);
+    // eslint-disable-next-line no-await-in-loop
+    const symbol = await resolveSymbol(raw);
     if (!symbol || busy.has(symbol)) continue;
     if (cfg.cooldownMinutes > 0) {
       const recent = await MasterTrade.exists({ traderId: trader.traderId, symbol, status: 'closed', closedAt: { $gt: new Date(Date.now() - cfg.cooldownMinutes * 60e3) } });
@@ -145,6 +158,7 @@ export async function runTrader(trader) {
       const a = await analyse(symbol, cfg);
       if (!a.signal) continue;
       const q = await getQuote(symbol);
+      if (q.marketOpen === false) continue; // forex/stock-market hours: no entries while closed
       const master = await openMasterTrade(trader, {
         symbol, side: a.signal, entryPrice: q.price,
         allocationPercent: cfg.allocationPercent, leverage: cfg.leverage, source: 'auto',
@@ -218,25 +232,26 @@ const between = (min, max, dp = 1) => Math.round((min + Math.random() * (max - m
  * its own coins, strategy, timeframe and risk. Fills and exits still use live prices.
  */
 export const randomAutopilotSettings = () => {
-  const coins = [...SYMBOL_POOL].sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3));
-  const stopLoss = between(0.6, 1.5);
+  const coins = [...SYMBOL_POOL].sort(() => Math.random() - 0.5).slice(0, 4 + Math.floor(Math.random() * 3));
+  const stopLoss = between(0.4, 1.1);
   return {
     symbols: coins,
     strategy: Math.random() < 0.7 ? 'trend' : 'reversal',
-    timeframe: pick(['5m', '15m', '15m', '1h']),
-    takeProfitPercent: Math.round(stopLoss * between(1.4, 2.4) * 10) / 10,
+    timeframe: pick(['5m', '5m', '15m', '15m', '1h']),
+    takeProfitPercent: Math.round(stopLoss * between(1.3, 2.2) * 10) / 10,
     stopLossPercent: stopLoss,
     allocationPercent: Math.round(between(5, 15, 0)),
     leverage: pick([1, 1, 1, 2, 3]),
-    maxOpenTrades: 1 + Math.floor(Math.random() * 3),
-    maxHoldHours: pick([6, 12, 24, 48]),
-    cooldownMinutes: pick([15, 30, 45, 60, 90])
+    maxOpenTrades: 3 + Math.floor(Math.random() * 3),
+    maxHoldHours: pick([2, 4, 6, 8, 12]),
+    cooldownMinutes: pick([5, 5, 10, 10, 15, 20])
   };
 };
 
 /** The `$set` that turns the autopilot on with a fresh random style. */
-export const autopilotOnSet = (style = randomAutopilotSettings()) => ({
+export const autopilotOnSet = (style = randomAutopilotSettings(), extraMarkets = []) => ({
   ...Object.fromEntries(Object.entries(style).map(([k, v]) => [`autoTrading.${k}`, v])),
+  'autoTrading.symbols': [...new Set([...(style.symbols || []), ...extraMarkets])].slice(0, 15),
   'autoTrading.enabled': true,
   'autoTrading.state': 'scanning',
   'autoTrading.nextRunAt': new Date()
@@ -246,16 +261,51 @@ export const autopilotOnSet = (style = randomAutopilotSettings()) => ({
  * Once per platform: every trader that never had the autopilot configured gets it on
  * with its own style. Traders the admin later turns off stay off.
  */
+/** 2-4 random forex / commodity / index / bond / ETF / futures markets for one trader. */
+export async function randomMarketMix() {
+  const groups = Object.values(await instrumentSymbols().catch(() => ({}))).filter((g) => g.length);
+  const out = new Set();
+  const want = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < want * 3 && out.size < want && groups.length; i += 1) out.add(pick(pick(groups)));
+  return [...out];
+}
+
+/**
+ * Once per platform (flag autopilotV2): traders trade more often and also trade forex,
+ * commodities, indices, bonds, ETFs and futures. Admin-chosen strategy and risk are kept.
+ */
+async function upgradeAutopilotPace(Setting) {
+  const s = await Setting.findOne().select('flags').lean();
+  if (s?.flags?.autopilotV2) return;
+  const traders = await Trader.find({ 'autoTrading.enabled': true }).select('_id autoTrading').lean();
+  for (const t of traders) {
+    const a = t.autoTrading || {};
+    const symbols = [...new Set([...(a.symbols || []), ...(await randomMarketMix())])].slice(0, 15); // eslint-disable-line no-await-in-loop
+    // eslint-disable-next-line no-await-in-loop
+    await Trader.updateOne({ _id: t._id }, {
+      $set: {
+        'autoTrading.symbols': symbols,
+        'autoTrading.cooldownMinutes': Math.min(a.cooldownMinutes ?? 30, pick([5, 10, 15])),
+        'autoTrading.maxOpenTrades': Math.max(a.maxOpenTrades ?? 2, 3 + Math.floor(Math.random() * 3)),
+        'autoTrading.maxHoldHours': Math.min(a.maxHoldHours ?? 24, pick([4, 6, 8, 12]))
+      },
+      $push: { 'autoTrading.log': { at: new Date(), text: 'Now also trades forex, commodities, indices and more, at a faster pace' } }
+    });
+  }
+  await Setting.updateOne({}, { $set: { 'flags.autopilotV2': true } }, { upsert: true });
+}
+
 let defaultsChecked = false;
 export async function ensureAutopilotDefaults() {
   if (defaultsChecked) return 0;
   const { default: Setting } = await import('../models/Setting.js');
+  await upgradeAutopilotPace(Setting).catch((err) => console.warn('[autopilot] pace upgrade:', err.message));
   const s = await Setting.findOne().select('flags').lean();
   if (s?.flags?.autopilotDefaults) { defaultsChecked = true; return 0; }
   const traders = await Trader.find({ isActive: true, 'autoTrading.enabled': { $ne: true }, 'autoTrading.lastRunAt': null }).select('_id').lean();
   for (const t of traders) {
     // eslint-disable-next-line no-await-in-loop
-    await Trader.updateOne({ _id: t._id }, { $set: autopilotOnSet(), $push: { 'autoTrading.log': { at: new Date(), text: 'Autopilot turned on automatically with its own trading style' } } });
+    await Trader.updateOne({ _id: t._id }, { $set: autopilotOnSet(randomAutopilotSettings(), await randomMarketMix()), $push: { 'autoTrading.log': { at: new Date(), text: 'Autopilot turned on automatically with its own trading style' } } });
   }
   await Setting.updateOne({}, { $set: { 'flags.autopilotDefaults': true } }, { upsert: true });
   defaultsChecked = true;

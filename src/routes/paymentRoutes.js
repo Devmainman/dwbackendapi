@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { 
   getPaymentMethods,
   createDeposit,
@@ -12,7 +13,7 @@ const router = express.Router();
 router.get('/methods', authenticate, getPaymentMethods);
 
 // Create a deposit request
-router.post('/deposit', authenticate, createDeposit);
+router.post('/deposit', authenticate, requireSignal('deposit'), createDeposit);
 
 // Get user's deposit history
 router.get('/deposits', authenticate, getDepositHistory);

@@ -9,9 +9,13 @@ import { UPLOAD_ROOT } from '../config/paths.js';
 import { sendMail, MailNotConfigured } from '../services/mailer.js';
 
 const STRINGS = ['websiteName', 'frontendURL', 'logoutUrl', 'smtpHost', 'smtpUsername', 'smtpMailFromName', 'smtpMailFromAddress'];
-const SIGNAL_KEYS = ['trading', 'copyTrading', 'mining', 'tradingPackages'];
+import { SIGNAL_FEATURES, clearSignalCache } from '../services/signal.js';
+const SIGNAL_KEYS = Object.keys(SIGNAL_FEATURES);
 // Same set the global upload filter in app.js allows (no SVG: it can carry scripts).
-const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico' };
+const EXT_TYPES = { png: 'png', jpg: 'jpg', jpeg: 'jpg', webp: 'webp', gif: 'gif', svg: 'svg', ico: 'ico' };
+// SVG can carry scripts: only plain drawings are accepted.
+const unsafeSvg = (buf) => /<script|<foreignObject|<iframe|<embed|<object|\son[a-z]+\s*=|javascript:|<!ENTITY|<use[^>]+href\s*=\s*["']https?:/i.test(String(buf || ''));
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,7 +28,7 @@ const forAdmin = (doc) => {
   const s = doc.toObject ? doc.toObject() : { ...doc };
   const hasSmtpPassword = !!s.smtpPassword;
   delete s.smtpPassword;
-  return { ...s, hasSmtpPassword };
+  return { ...s, hasSmtpPassword, signalFeatures: SIGNAL_FEATURES };
 };
 
 const num = (v, label, { min = 0, max = Infinity, int = false } = {}) => {
@@ -49,8 +53,9 @@ const url = (v, label) => {
 };
 
 async function storeImage(file, name) {
-  const ext = IMAGE_TYPES[file.mimetype];
-  if (!ext) throw new BadInput(`${name === 'logo' ? 'Logo' : 'Icon'} must be a PNG, JPG, WebP or GIF image`);
+  const ext = IMAGE_TYPES[file.mimetype] || EXT_TYPES[String(file.name || '').split('.').pop().toLowerCase()];
+  if (!ext) throw new BadInput(`${name === 'logo' ? 'Logo' : 'Icon'} must be a PNG, JPG, WebP, GIF, SVG or ICO image`);
+  if (ext === 'svg' && unsafeSvg(file.data)) throw new BadInput('This SVG contains scripts or links and can’t be used. Export it as a plain SVG or PNG.');
   if (file.size > MAX_IMAGE_BYTES) throw new BadInput(`${name === 'logo' ? 'Logo' : 'Icon'} must be 2 MB or smaller`);
   const dir = path.join(UPLOAD_ROOT, 'branding');
   await fs.mkdir(dir, { recursive: true });
@@ -110,6 +115,7 @@ export const saveSettings = async (req, res) => {
   try {
     const set = await buildUpdate(req.body, req.files || {});
     await getDoc();
+    if (Object.keys(set).some((k) => k.startsWith('signalStrength.'))) clearSignalCache();
     const doc = Object.keys(set).length
       ? await Setting.findOneAndUpdate({}, { $set: set }, { new: true, runValidators: true })
       : await Setting.findOne();
@@ -117,7 +123,8 @@ export const saveSettings = async (req, res) => {
   } catch (err) {
     if (err instanceof BadInput) return res.status(400).json({ success: false, message: err.message });
     console.error('Save Settings Error:', err);
-    res.status(500).json({ success: false, message: 'Could not save settings' });
+    // Storage problems (e.g. no Blob store on Vercel) say what is wrong instead of a generic error.
+    res.status(err.status || 500).json({ success: false, message: err.status ? err.message : `Could not save settings: ${String(err.message || err).slice(0, 160)}` });
   }
 };
 

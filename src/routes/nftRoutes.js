@@ -1,5 +1,6 @@
 // NFT marketplace routes. Users: /api/nfts   Admins: /api/admin/nfts
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { moneyLimiter } from '../middleware/security.js';
 import {
@@ -13,7 +14,7 @@ nftRouter.get('/', marketList);
 nftRouter.get('/mine', myNfts);
 nftRouter.get('/activity', myActivity);
 nftRouter.get('/:id', getNft);
-nftRouter.post('/:id/buy', moneyLimiter, buyNft);
+nftRouter.post('/:id/buy', moneyLimiter, requireSignal('nft'), buyNft);
 nftRouter.post('/:id/sell', listForSale);
 nftRouter.post('/:id/unlist', unlist);
 

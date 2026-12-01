@@ -1,5 +1,6 @@
 // routes/userTradeRoutes.js
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { 
   getAvailablePackages,
   getPackageDetails,
@@ -26,7 +27,7 @@ router.get('/packages/:id', authenticate, getPackageDetails);
 // @route   POST /api/user-trades/create
 // @desc    Create a new trade with package
 // @access  Private
-router.post('/create', authenticate, createUserTrade);
+router.post('/create', authenticate, requireSignal('tradingPackages'), createUserTrade);
 
 // @route   GET /api/user-trades
 // @desc    Get user's trades with pagination

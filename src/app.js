@@ -174,11 +174,15 @@ app.use(fileUpload({
 
 // Only images and PDFs may be uploaded anywhere (blocks .html/.svg/.js stored-XSS and executables).
 const ALLOWED_UPLOAD_EXT = /\.(jpe?g|png|gif|webp|jfif|pdf)$/i;
+// The admin's logo and icon may also be SVG or ICO (SVGs are checked for scripts in settingsController).
+const BRANDING_EXT = /\.(svg|ico)$/i;
+const BRANDING_TYPE = /^(image\/svg\+xml|image\/x-icon|image\/vnd\.microsoft\.icon|application\/octet-stream)$/i;
 app.use((req, res, next) => {
   if (!req.files) return next();
   const files = Object.values(req.files).flat();
-  const bad = files.find((f) => !ALLOWED_UPLOAD_EXT.test(f.name || '') ||
-    !/^(image\/(jpeg|png|gif|webp|pjpeg)|application\/pdf)$/i.test(f.mimetype || ''));
+  const branding = req.method === 'POST' && req.path === '/api/admin/settings';
+  const bad = files.find((f) => !(branding && BRANDING_EXT.test(f.name || '') && BRANDING_TYPE.test(f.mimetype || '')) && (!ALLOWED_UPLOAD_EXT.test(f.name || '') ||
+    !/^(image\/(jpeg|png|gif|webp|pjpeg)|application\/pdf)$/i.test(f.mimetype || '')));
   if (bad) return res.status(400).json({ success: false, message: 'Only JPG, PNG, GIF, WEBP or PDF files are allowed' });
   next();
 });
@@ -197,7 +201,11 @@ const blockPrivateUploads = (req, res, next) => {
   }
   next();
 };
-const staticOpts = { dotfiles: 'deny', index: false, maxAge: isProd ? '7d' : 0 };
+const staticOpts = {
+  dotfiles: 'deny', index: false, maxAge: isProd ? '7d' : 0,
+  // Uploaded SVGs (admin branding) can never run scripts, even when opened directly.
+  setHeaders: (res, filePath) => { if (/\.svg$/i.test(filePath)) res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:"); }
+};
 
 app.use('/uploads', blockPrivateUploads, express.static(UPLOAD_ROOT, staticOpts), serveUploadFromBlob);
 app.use('/Uploads', blockPrivateUploads, express.static(UPLOAD_ROOT, staticOpts), serveUploadFromBlob); // legacy URLs

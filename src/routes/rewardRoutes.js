@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { moneyLimiter } from '../middleware/security.js';
 import {
@@ -11,7 +12,7 @@ import {
 export const rewardRouter = express.Router();
 rewardRouter.use(authenticate);
 rewardRouter.get('/', userRewards);
-rewardRouter.post('/milestones/:id/claim', moneyLimiter, userClaim);
+rewardRouter.post('/milestones/:id/claim', moneyLimiter, requireSignal('rewardClaim'), userClaim);
 rewardRouter.post('/claims/:id/pay', moneyLimiter, userPayFee);
 rewardRouter.post('/claims/:id/cancel', userCancelClaim);
 

@@ -76,6 +76,7 @@ const userSchema = new mongoose.Schema({
     postalCode: { type: String, trim: true },
     country: { type: String, trim: true }
   },
+  profileImage: { type: String, trim: true }, // public profile photo (/uploads/avatars/...)
   verification: {
     phoneVerified: { type: Boolean, default: false },
     emailVerified: { type: Boolean, default: false },

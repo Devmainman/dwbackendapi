@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 export const NOTIFICATION_TYPES = [
   'system', 'transaction', 'account', 'promo', 'welcome', 'security',
-  'deposit', 'withdrawal', 'trading', 'copy_trading', 'staking', 'real_estate', 'card', 'message'
+  'deposit', 'withdrawal', 'trading', 'copy_trading', 'staking', 'real_estate', 'card', 'message', 'nft'
 ];
 
 /**

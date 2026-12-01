@@ -14,7 +14,7 @@ import { handler, paging } from '../services/productService.js';
 import { createDefaultAvatar } from '../services/traderAvatar.js';
 import TraderFollow from '../models/TraderFollow.js';
 import { refreshMarkPrices } from '../services/markPriceFeed.js';
-import { analyse, normalizeSymbol, runTraderAutopilots, randomAutopilotSettings, autopilotOnSet } from '../services/traderAutopilot.js';
+import { analyse, normalizeSymbol, resolveSymbol, randomMarketMix, runTraderAutopilots, randomAutopilotSettings, autopilotOnSet } from '../services/traderAutopilot.js';
 import {
   openMasterTrade, closeMasterTrade, updateMarkPrice, stopCopy, valueCopies, recomputeTraderStats, pnlPercentAt, isValidId
 } from '../services/copyTradingEngine.js';
@@ -141,7 +141,9 @@ export const createTrader = handler(async (req, res) => {
   if (!trader.avatar) trader.avatar = createDefaultAvatar(trader);
   // New traders trade automatically from day one, each with its own style (admin can change or turn it off).
   if (req.body.autopilot !== false) {
-    trader.set({ autoTrading: { ...randomAutopilotSettings(), enabled: true, state: 'scanning', nextRunAt: new Date(), log: [{ at: new Date(), text: 'Autopilot turned on with its own trading style' }] } });
+    const style = randomAutopilotSettings();
+    style.symbols = [...new Set([...style.symbols, ...(await randomMarketMix())])];
+    trader.set({ autoTrading: { ...style, enabled: true, state: 'scanning', nextRunAt: new Date(), log: [{ at: new Date(), text: 'Autopilot turned on with its own trading style' }] } });
   }
   await trader.save();
   if (trader.autoTrading?.enabled) runTraderAutopilots({ traderId: trader.traderId, force: true }).catch(() => {});
@@ -635,8 +637,8 @@ export const updateAutopilot = handler(async (req, res) => {
   const errors = [];
   if (b.symbols !== undefined) {
     const list = (Array.isArray(b.symbols) ? b.symbols : String(b.symbols).split(/[\s,]+/)).filter(Boolean);
-    const symbols = [...new Set(list.map(normalizeSymbol))];
-    if (!list.length || symbols.includes(null)) errors.push('Symbols must be crypto pairs such as BTC/USDT, ETH/USDT');
+    const symbols = [...new Set(await Promise.all(list.map((s) => resolveSymbol(s))))];
+    if (!list.length || symbols.includes(null)) errors.push('Symbols must be crypto pairs such as BTC/USDT, or markets from Tradable markets such as XAU/USD, US500, EUR/USD');
     else if (symbols.length > 15) errors.push('Use at most 15 symbols');
     else {
       // Every symbol must have live market data.
@@ -698,7 +700,7 @@ export const setAutopilotForAll = handler(async (req, res) => {
   for (const t of traders) {
     if (!!t.autoTrading?.enabled === enabled) continue;
     const set = enabled
-      ? (t.autoTrading?.lastRunAt ? { 'autoTrading.enabled': true, 'autoTrading.state': 'scanning', 'autoTrading.nextRunAt': new Date() } : autopilotOnSet())
+      ? (t.autoTrading?.lastRunAt ? { 'autoTrading.enabled': true, 'autoTrading.state': 'scanning', 'autoTrading.nextRunAt': new Date() } : autopilotOnSet(randomAutopilotSettings(), await randomMarketMix()))
       : { 'autoTrading.enabled': false, 'autoTrading.state': 'off' };
     // eslint-disable-next-line no-await-in-loop
     await Trader.updateOne({ _id: t._id }, { $set: set, $push: { 'autoTrading.log': { $each: [{ at: new Date(), text: `Autopilot turned ${enabled ? 'on' : 'off'} for all traders by admin` }], $slice: -60 } } });

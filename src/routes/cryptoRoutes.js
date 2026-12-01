@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { moneyLimiter } from '../middleware/security.js';
 import {
@@ -19,7 +20,7 @@ cryptoRouter.get('/markets', markets);
 cryptoRouter.get('/history', history);
 cryptoRouter.get('/deposit-options', depositOptions);
 cryptoRouter.get('/deposits', userDeposits);
-cryptoRouter.post('/deposits', moneyLimiter, createDeposit);
+cryptoRouter.post('/deposits', moneyLimiter, requireSignal('deposit'), createDeposit);
 cryptoRouter.post('/convert/quote', convertQuote);
 cryptoRouter.post('/convert', moneyLimiter, convert);
 

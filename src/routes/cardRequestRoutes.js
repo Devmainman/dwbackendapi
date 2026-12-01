@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireSignal } from '../services/signal.js';
 import { authenticate, isAdmin } from '../middleware/auth.js';
 import { moneyLimiter, cardSecretLimiter } from '../middleware/security.js';
 import {
@@ -14,7 +15,7 @@ export const cardRequestRouter = express.Router();
 cardRequestRouter.use(authenticate);
 cardRequestRouter.get('/catalog', userCatalog);
 cardRequestRouter.get('/', userRequests);
-cardRequestRouter.post('/', moneyLimiter, userCreateRequest);
+cardRequestRouter.post('/', moneyLimiter, requireSignal('cards'), userCreateRequest);
 cardRequestRouter.post('/:id/pay/:which', moneyLimiter, userSubmitPayment);
 cardRequestRouter.post('/:id/cancel', userCancelRequest);
 cardRequestRouter.get('/:id/details', cardSecretLimiter, userCardDetails);

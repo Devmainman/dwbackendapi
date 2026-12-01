@@ -117,3 +117,33 @@ export async function probeSource(sourceSymbol) {
   const r = await yahooChart(sourceSymbol, { range: '1d', interval: '5m' });
   return { price: r.meta.regularMarketPrice, currency: r.meta.currency, name: r.meta.longName || r.meta.shortName || '' };
 }
+
+/* ------------------------- candles for the copy-trader autopilot ------------------------- */
+
+const CLOSES_TTL = 60 * 1000;
+const closesCache = new Map();
+const AUTOPILOT_RANGES = { '5m': ['5d', '5m'], '15m': ['5d', '15m'], '1h': ['1mo', '60m'], '4h': ['3mo', '1h'] };
+
+/** Recent closing prices for a catalog instrument (oldest first), like Binance klines for crypto. */
+export async function instrumentCloses(symbol, timeframe = '15m') {
+  const ins = (await instrumentMap({ includeDisabled: true })).get(String(symbol).toUpperCase());
+  if (!ins) throw new Error(`Unknown market ${symbol}`);
+  const key = `${ins.sourceSymbol}|${timeframe}`;
+  const hit = closesCache.get(key);
+  if (hit && Date.now() - hit.at < CLOSES_TTL) return hit.closes;
+  const [range, interval] = AUTOPILOT_RANGES[timeframe] || AUTOPILOT_RANGES['15m'];
+  const r = await yahooChart(ins.sourceSymbol, { range, interval });
+  let list = (r.indicators?.quote?.[0]?.close || []).filter((n) => n > 0);
+  if (timeframe === '4h') list = list.filter((_, i) => i % 4 === 3); // hourly -> 4-hourly
+  list = list.slice(-120);
+  if (list.length < 30) throw new Error(`Not enough market data for ${symbol}`);
+  closesCache.set(key, { at: Date.now(), closes: list });
+  return list;
+}
+
+/** Enabled instrument symbols, grouped by category (for picking autopilot markets). */
+export async function instrumentSymbols() {
+  const out = {};
+  for (const i of (await instrumentMap()).values()) (out[i.category] ||= []).push(i.symbol);
+  return out;
+}

@@ -83,6 +83,18 @@ export const adminUpdateBot = handler(async (req, res) => {
   res.json({ success: true, data: bot });
 });
 
+/** DELETE /api/admin/smart-bots/:id — only when no user is running or paying for it. */
+export const adminDeleteBot = handler(async (req, res) => {
+  const bot = await SmartBot.findById(oid(req.params.id));
+  if (!bot) throw new HttpError(404, 'Bot not found');
+  const open = await BotSubscription.countDocuments({ bot: bot._id, status: { $in: OPEN_SUB_STATUSES } });
+  if (open) {
+    throw new HttpError(400, `${open} user${open === 1 ? ' is' : 's are'} still using ${bot.name}. Hide it instead, or wait until ${open === 1 ? 'that subscription ends' : 'those subscriptions end'}.`);
+  }
+  await bot.deleteOne();
+  res.json({ success: true, message: `${bot.name} deleted` });
+});
+
 /* ============================ User ============================ */
 
 /** GET /api/smart-bots  -> available bots priced for the user */

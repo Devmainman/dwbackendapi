@@ -10,6 +10,7 @@ import { handler, loadActiveUser, paging } from '../services/productService.js';
 import { notifyUser } from '../services/notificationService.js';
 import { getQuote, getQuotes } from '../services/marketData.js';
 import { listInstruments, getInstrumentCandles } from '../services/instrumentPrices.js';
+import { consumeSignal } from '../services/signal.js';
 import { usdToCurrency } from '../services/priceService.js';
 
 const MAX_LEVERAGE = 20;
@@ -102,7 +103,9 @@ export const openPosition = handler(async (req, res) => {
   const liquidationPrice = side === 'long' ? entry * (1 - 1 / leverage) : entry * (1 + 1 / leverage);
 
   const position = await withTransaction(async (session) => {
-    await takeSignal(user, session);
+    // Crypto keeps its own rule (0 = trading off); the other markets use their category's signal.
+    if (q.source === 'yahoo') await consumeSignal(user._id, q.kind, { session });
+    else await takeSignal(user, session);
     await debitUser(user._id, margin, { session });
     const [p] = await MarketPosition.create([{
       user: user._id,
