@@ -6,6 +6,7 @@ import {
   getDepositHistory
 } from '../controllers/paymentController.js';
 import { authenticate } from '../middleware/auth.js';
+import { userDepositSystem, requireDynamicDeposits } from '../controllers/depositSystemController.js';
 
 const router = express.Router();
 
@@ -13,7 +14,8 @@ const router = express.Router();
 router.get('/methods', authenticate, getPaymentMethods);
 
 // Create a deposit request
-router.post('/deposit', authenticate, requireSignal('deposit'), createDeposit);
+router.get('/deposit-system', authenticate, userDepositSystem);
+router.post('/deposit', authenticate, requireDynamicDeposits, requireSignal('deposit'), createDeposit);
 
 // Get user's deposit history
 router.get('/deposits', authenticate, getDepositHistory);

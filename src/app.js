@@ -17,6 +17,7 @@ import { runTraderAutopilots } from './services/traderAutopilot.js';
 import { closeLegacyCards } from './services/legacyCards.js';
 
 import connectDB from './config/db.js';
+import { getOrCreateBasicPackage } from './utils/initBasicPackage.js';
 import { UPLOAD_ROOT, PRIVATE_UPLOAD_DIRS, safeFileName } from './config/paths.js';
 import { trackHistory } from './middleware/trackHistory.js';
 import { authenticate, isAdmin, extractUserId, verifyToken } from './middleware/auth.js';
@@ -383,6 +384,8 @@ export const ready = () => {
       await settleOrphanedPositions().catch((err) => console.error('Copy trading recovery failed:', err));
       await migrateLegacyTrades().catch((err) => console.error('Legacy trade migration failed:', err));
       await migrateLegacySimTrades().catch((err) => console.error('Legacy sim migration failed:', err));
+      // Default package (name shown to users without a package; one balance limit for them).
+      await getOrCreateBasicPackage().catch((err) => console.error('Default package setup failed:', err));
     })().catch((err) => { readyPromise = null; throw err; });
   }
   return readyPromise;

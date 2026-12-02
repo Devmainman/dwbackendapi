@@ -40,6 +40,8 @@ const packageSchema = new mongoose.Schema({
     type: Number,
     min: 0
   },
+  // The package every user without a purchased one is on ("Basic" by default; renamable).
+  isDefault: { type: Boolean, default: false, index: true },
   createdAt: {
     type: Date,
     default: Date.now

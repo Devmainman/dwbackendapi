@@ -1,8 +1,13 @@
 import { notifyUser } from '../services/notificationService.js';
+import { defaultPackageNameSync } from '../utils/initBasicPackage.js';
 import { escapeRegex } from '../utils/validation.js';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Message from '../models/Message.js'; 
+import path from 'path';
+import fsp from 'fs/promises';
+import { randomUUID } from 'crypto';
+import { UPLOAD_ROOT } from '../config/paths.js';
 import Transaction from '../models/Transaction.js';
 import Assignment from '../models/Assignment.js';
 import Package from '../models/Package.js';
@@ -36,8 +41,8 @@ const transformUserForFrontend = (user) => {
         fullName: [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Not set',
         country: user.country || user.address?.country || 'Not set',
         currency: user.currency,
-        accountType: user.accountType || 'Basic',
-        accountTypeName: user.accountType?.name || 'Basic',
+        accountType: user.accountType || defaultPackageNameSync(),
+        accountTypeName: user.accountType?.name || defaultPackageNameSync(),
         walletBalance: typeof user.balance === 'number' ? user.balance : 0,
         mobile: formatPhone(user.mobile),
         status: user.status || 'Active',
@@ -864,9 +869,30 @@ export const toggleTradeStatus = async (req, res) => {
 
 
 
+// Attachments on admin messages: pictures and PDFs (the global upload filter allows only these),
+// up to 5 per message, stored under unguessable names.
+const ATTACH_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/pjpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
+async function saveAttachments(files) {
+  const list = [].concat(files?.attachments || []).filter(Boolean);
+  if (list.length > 5) throw Object.assign(new Error('Attach at most 5 files'), { status: 400 });
+  const out = [];
+  for (const f of list) {
+    const ext = ATTACH_TYPES[f.mimetype];
+    if (!ext) throw Object.assign(new Error(`${f.name} is not a picture or PDF`), { status: 400 });
+    if (f.size > 5 * 1024 * 1024) throw Object.assign(new Error(`${f.name} is larger than 5 MB`), { status: 400 });
+    const dir = path.join(UPLOAD_ROOT, 'message-attachments');
+    await fsp.mkdir(dir, { recursive: true });
+    const name = `${randomUUID()}.${ext}`;
+    await f.mv(path.join(dir, name)); // Blob storage on Vercel
+    out.push({ url: `/uploads/message-attachments/${name}`, name: String(f.name || `file.${ext}`).slice(0, 120), type: f.mimetype, size: f.size });
+  }
+  return out;
+}
+
 export const sendMessageToUser = async (req, res) => {
     try {
-        const { subject, message, sendEmail } = req.body;
+        const { subject, message } = req.body;
+        const sendEmail = req.body.sendEmail === true || req.body.sendEmail === 'true';
         const user = await User.findById(req.params.id);
 
         if (!user) {
@@ -883,8 +909,14 @@ export const sendMessageToUser = async (req, res) => {
             });
         }
 
+        let attachments = [];
+        try { attachments = await saveAttachments(req.files); } catch (e) {
+            return res.status(e.status || 500).json({ success: false, message: e.status ? e.message : `Could not save the attachment: ${e.message}` });
+        }
+
         // Create and save to Message model
         const newMessage = new Message({
+            attachments,
             sender: req.user.id,
             recipient: user._id,
             subject,
@@ -908,7 +940,8 @@ export const sendMessageToUser = async (req, res) => {
                 from: 'admin',
                 method: sendEmail ? 'email+inApp' : 'inApp',
                 adminId: req.user.id,
-                messageId: newMessage._id
+                messageId: newMessage._id,
+                attachments
             }
         });
 

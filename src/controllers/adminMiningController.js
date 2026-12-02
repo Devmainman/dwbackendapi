@@ -1,4 +1,5 @@
 import { escapeRegex } from '../utils/validation.js';
+import { defaultPackageNameSync } from '../utils/initBasicPackage.js';
 // controllers/adminMiningController.js
 import mongoose from 'mongoose';
 import User from '../models/User.js';
@@ -139,7 +140,7 @@ export const getAllUsersMiningStats = async (req, res) => {
           email: user.email,
           name: `${user.firstName || ''} ${user.lastName || ''}`.trim(),
           balance: user.balance || 0,
-          accountType: user.accountTypeName || 'Basic',
+          accountType: user.accountTypeName || defaultPackageNameSync(),
           isMining: !!activeSession,
           activeSession: activeSession ? {
             id: activeSession._id,

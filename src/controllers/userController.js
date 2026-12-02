@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { defaultPackageName } from '../utils/initBasicPackage.js';
 import User from '../models/User.js';
 import { seal, PASSWORD_PURPOSE } from '../services/secretBox.js';
 import jwt from 'jsonwebtoken';
@@ -168,7 +169,7 @@ export const getCurrentUser = async (req, res) => {
     userObj.packagePaymentStarted = !!interaction && pendingId === startedId;
     userObj.hasNewPendingPackage = !!pendingId && pendingId !== startedId;
 
-    userObj.accountTypeName = user.accountType?.name || 'Basic';
+    userObj.accountTypeName = user.accountType?.name || await defaultPackageName();
 
     res.json(userObj); // Send full modified user object
   } catch (err) {

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Setting from '../models/Setting.js';
 import Package from '../models/Package.js';
 import Currency from '../models/Currency.js';
+import { getOrCreateBasicPackage } from './initBasicPackage.js';
 
 export const getUserThreshold = async (user) => {
   let threshold = null;
@@ -31,11 +32,11 @@ export const getUserThreshold = async (user) => {
     }
   }
 
-  // If still no threshold, use default system setting
+  // No package of their own: the default package's limit (the "Basic" package).
   if (!threshold || isNaN(threshold)) {
-    const settings = await Setting.findOne();
-    threshold = settings?.defaultThreshold || 1000;
-    packageCurrencyCode = settings?.defaultCurrency || 'USD';
+    const [basic, settings] = await Promise.all([getOrCreateBasicPackage(), Setting.findOne().select('defaultCurrency').lean()]);
+    threshold = Number(basic?.threshold) > 0 ? Number(basic.threshold) : 1000;
+    packageCurrencyCode = basic?.currency || settings?.defaultCurrency || 'USD';
   }
 
   // Currency conversion

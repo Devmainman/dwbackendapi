@@ -75,7 +75,6 @@ async function buildUpdate(body = {}, files = {}) {
   if (set.smtpMailFromAddress && !EMAIL_RX.test(set.smtpMailFromAddress)) throw new BadInput('Mail from address must be a valid email');
 
   if (body.referralCommission !== undefined) set.referralCommission = num(body.referralCommission, 'Referral commission');
-  if (body.defaultThreshold !== undefined) set.defaultThreshold = num(body.defaultThreshold, 'Default max. threshold');
   if (body.smtpPort !== undefined && body.smtpPort !== '') set.smtpPort = num(body.smtpPort, 'SMTP port', { min: 1, max: 65535, int: true });
   if (body.smtpEncryption !== undefined) {
     if (!['tls', 'ssl', 'none'].includes(body.smtpEncryption)) throw new BadInput('SMTP encryption must be TLS, SSL or None');

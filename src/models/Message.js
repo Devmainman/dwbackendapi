@@ -35,6 +35,8 @@ const messageSchema = new mongoose.Schema({
   readAt: {
     type: Date
   },
+  // Files the admin attached (pictures, PDFs): { url, name, type, size }
+  attachments: [{ _id: false, url: String, name: String, type: { type: String }, size: Number }],
   metadata: {
     type: Object
   }

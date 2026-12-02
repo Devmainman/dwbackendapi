@@ -28,6 +28,11 @@ const settingSchema = new mongoose.Schema({
     convertEnabled: { type: Boolean, default: true },   // fiat <-> crypto conversion
     convertFeePercent: { type: Number, default: 0, min: 0, max: 10 }
   },
+  // Dynamic Deposit System (payment-method deposits): admin switch + message shown while off.
+  dynamicDeposits: {
+    enabled: { type: Boolean, default: true },
+    disabledMessage: { type: String, default: '', maxlength: 1000 }
+  },
   // NFT marketplace (controllers/nftController.js).
   nft: {
     enabled: { type: Boolean, default: true },
