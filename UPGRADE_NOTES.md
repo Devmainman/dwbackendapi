@@ -162,7 +162,7 @@ Fixed endpoints the panel called but which were missing or crashing:
 
 ## Deploying
 
-- **Frontends (Vercel):** `tradingfrontend` and `tradingvisualpanel` each have a `vercel.json` (SPA rewrites, asset caching, security headers).
+- **Frontends (Vercel):** `dwuser` and `dwadmin` each have a `vercel.json` (SPA rewrites, asset caching, security headers).
   - Set `VITE_API_BASE_URL=https://<api-host>/api` in each Vercel project.
   - `VITE_STATIC_BASE_URL` is optional; it defaults to the API host.
 - **API (Render):** keep the backend on Render (`render.yaml`). It uses WebSockets and background timers, which Vercel functions don't support.
