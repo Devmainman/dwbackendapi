@@ -47,23 +47,27 @@ const sessionOpen = (meta, now = Date.now() / 1000) => {
   return now >= p.start && now <= p.end && now - (meta.regularMarketTime || 0) < 60 * 60;
 };
 
+/** A quote from Yahoo's chart/spark "meta" block. */
+function metaToQuote(m) {
+  const prev = m.chartPreviousClose || m.previousClose;
+  return {
+    price: m.regularMarketPrice,
+    change: prev ? Math.round(((m.regularMarketPrice - prev) / prev) * 10000) / 100 : null,
+    high: m.regularMarketDayHigh ?? null,
+    low: m.regularMarketDayLow ?? null,
+    marketOpen: sessionOpen(m),
+    opensAt: m.currentTradingPeriod?.regular?.start ? m.currentTradingPeriod.regular.start * 1000 : null,
+    at: (m.regularMarketTime || Date.now() / 1000) * 1000
+  };
+}
+
 async function quoteFor(sourceSymbol) {
   const hit = quoteCache.get(sourceSymbol);
   if (hit && Date.now() - hit.at < QUOTE_TTL) return hit.data;
   if (inflight.has(sourceSymbol)) return inflight.get(sourceSymbol);
   const p = (async () => {
     const r = await yahooChart(sourceSymbol, { range: '1d', interval: '5m' });
-    const m = r.meta;
-    const prev = m.chartPreviousClose || m.previousClose;
-    const data = {
-      price: m.regularMarketPrice,
-      change: prev ? Math.round(((m.regularMarketPrice - prev) / prev) * 10000) / 100 : null,
-      high: m.regularMarketDayHigh ?? null,
-      low: m.regularMarketDayLow ?? null,
-      marketOpen: sessionOpen(m),
-      opensAt: m.currentTradingPeriod?.regular?.start ? m.currentTradingPeriod.regular.start * 1000 : null,
-      at: (m.regularMarketTime || Date.now() / 1000) * 1000
-    };
+    const data = metaToQuote(r.meta);
     quoteCache.set(sourceSymbol, { at: Date.now(), data });
     return data;
   })().finally(() => inflight.delete(sourceSymbol));
@@ -71,11 +75,36 @@ async function quoteFor(sourceSymbol) {
   return p;
 }
 
+// Many markets at once: Yahoo's spark endpoint returns up to 20 symbols per call, so a full
+// list (e.g. 56 markets) is 3 requests instead of 56. Anything it misses falls back to quoteFor.
+const SPARK_BATCH = 20;
+async function prefetchQuotes(sourceSymbols) {
+  const stale = [...new Set(sourceSymbols)].filter((sym) => {
+    const hit = quoteCache.get(sym);
+    return !(hit && Date.now() - hit.at < QUOTE_TTL) && !inflight.has(sym);
+  });
+  const batches = [];
+  for (let i = 0; i < stale.length; i += SPARK_BATCH) batches.push(stale.slice(i, i + SPARK_BATCH));
+  await Promise.all(batches.map(async (batch) => {
+    for (const host of HOSTS) {
+      try {
+        const { data } = await axios.get(`${host}/v7/finance/spark`, { params: { symbols: batch.join(','), range: '1d', interval: '5m' }, headers: UA, timeout: 8000 });
+        for (const r of data?.spark?.result || []) {
+          const m = r?.response?.[0]?.meta;
+          if (r?.symbol && m?.regularMarketPrice > 0) quoteCache.set(r.symbol, { at: Date.now(), data: metaToQuote(m) });
+        }
+        return;
+      } catch { /* try the other host, then per-symbol */ }
+    }
+  }));
+}
+
 /** Quotes for the given display symbols that are catalog instruments: { 'XAU/USD': {...} }. */
 export async function getInstrumentQuotes(symbols) {
   const map = await instrumentMap({ includeDisabled: true });
   const wanted = symbols.map((s) => map.get(String(s).toUpperCase())).filter(Boolean);
   const out = {};
+  if (wanted.length > 1) await prefetchQuotes(wanted.map((ins) => ins.sourceSymbol)).catch(() => {});
   await Promise.all(wanted.map(async (ins) => {
     try {
       const q = await quoteFor(ins.sourceSymbol);

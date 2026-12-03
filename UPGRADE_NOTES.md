@@ -2,7 +2,7 @@
 
 ## Before you deploy (required)
 
-1. **Rotate every secret.** `src/config/config.env` was committed to git, so the MongoDB password, JWT secret, SMTP, Cloudinary and Twilio credentials in it are in the repo history. Change all of them. The file is no longer tracked. Copy `src/config/config.env.example` locally, or set the variables in Render.
+1. **Rotate every secret.** `src/config/config.env` was committed to git, so the MongoDB password, JWT secret, SMTP, Cloudinary and Twilio credentials in it are in the repo history. Change all of them. The file is no longer tracked. Copy `src/config/config.env.example` locally, or set the variables in the Vercel project settings.
 2. **Set the allowed origins.** CORS now only accepts `FRONTEND_URL`, `ADMIN_URL` and `CORS_ORIGINS` (comma separated). **Set `ADMIN_URL` to your admin panel's URL, or the admin panel will be blocked.**
 3. **Set `API_BASE_URL`** to this API's public URL. Admins get signed, 15-minute links to KYC documents that use it.
 4. **Create admins from the CLI.** The open `POST /api/admin/create-admin` endpoint is gone:
@@ -163,9 +163,9 @@ Fixed endpoints the panel called but which were missing or crashing:
 ## Deploying
 
 - **Frontends (Vercel):** `dwuser` and `dwadmin` each have a `vercel.json` (SPA rewrites, asset caching, security headers).
-  - Set `VITE_API_BASE_URL=https://<api-host>/api` in each Vercel project.
+  - Set `VITE_API_BASE_URL=https://dwbackendapi.vercel.app/api` in each Vercel project (also in `.env.production`).
   - `VITE_STATIC_BASE_URL` is optional; it defaults to the API host.
-- **API (Render):** keep the backend on Render (`render.yaml`). It uses WebSockets and background timers, which Vercel functions don't support.
+- **API (Vercel):** `dwbackendapi.vercel.app`. See "Deploying the API on Vercel" below.
   - Set `FRONTEND_URL`, `ADMIN_URL` and optionally `CORS_ORIGINS`.
   - Wildcards such as `https://*.vercel.app` are accepted so preview deployments work.
 
@@ -212,7 +212,7 @@ Fixed endpoints the panel called but which were missing or crashing:
 
 ## Deploying the API on Vercel
 
-The API runs on Vercel as a single function (`api/index.js`) and on Render or a VPS as a normal server (`npm start`). It's the same code.
+The API runs on Vercel as a single function (`api/index.js`). Locally it runs as a normal server (`npm start`). It's the same code.
 
 **Vercel setup:**
 1. Import the repo. There is no build step (`vercel-build` is a no-op).
@@ -235,4 +235,3 @@ The API runs on Vercel as a single function (`api/index.js`) and on Render or a 
 - **Uploads** go to Vercel Blob under the same `/uploads/...` paths. The `/uploads` route redirects to Blob. Identity documents are stored under an unguessable key and are still only served through the signed admin link.
 - **Geolocation** for browsing history uses Vercel's IP headers instead of the bundled geoip database.
 
-For instant notifications and second-level settlement, deploy the API on Render instead (`render.yaml`). Nothing else changes.

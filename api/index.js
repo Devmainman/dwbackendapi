@@ -1,5 +1,5 @@
 // Vercel serverless entry: every request is routed here (see vercel.json).
-// The same Express app runs as a normal server locally / on Render via `npm start`.
+// The same Express app runs as a normal server locally via `npm start`.
 //
 // The app is loaded with a dynamic import so that a startup failure (missing
 // environment variables, database unreachable, a module error) is reported as a

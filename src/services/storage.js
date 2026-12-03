@@ -1,6 +1,6 @@
 // File storage for uploads.
 //
-// Locally / on Render, uploads are written to src/uploads and served by
+// Locally, uploads are written to src/uploads and served by
 // express.static (unchanged behaviour).
 //
 // On Vercel the filesystem is read-only and not persistent, so when a Vercel
