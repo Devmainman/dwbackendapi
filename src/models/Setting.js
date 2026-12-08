@@ -3,6 +3,18 @@ import mongoose from 'mongoose';
 const settingSchema = new mongoose.Schema({
   websiteName: { type: String, default: '' },
 
+  // Contact details shown on the public site (Contact page and footer). Empty = not shown.
+  supportEmail: { type: String, default: '' },
+  supportPhone: { type: String, default: '' },
+  supportWhatsapp: { type: String, default: '' },
+  companyAddress: { type: String, default: '' },
+  socialTelegram: { type: String, default: '' },
+  socialX: { type: String, default: '' },
+  socialInstagram: { type: String, default: '' },
+  socialFacebook: { type: String, default: '' },
+  socialLinkedin: { type: String, default: '' },
+  socialYoutube: { type: String, default: '' },
+
   // Colour tone of the user dashboard, picked by the admin.
   dashboardTheme: { type: String, enum: ['amber', 'classic-blue', 'navy', 'gold', 'silver'], default: 'amber' },
 

@@ -38,18 +38,7 @@ export const createUpgradeInvoice = async (req, res) => {
       return res.status(400).json({ success: false, message: `You are already on the ${chosen.name} plan.` });
     }
 
-    // Signal strength gate: the plan may need a minimum trading signal strength.
-    const need = Number(chosen.requiredSignal || 0);
-    const have = Number(user.tradingSignalStrength || 0);
-    if (need > have) {
-      return res.status(403).json({
-        success: false,
-        code: 'SIGNAL_TOO_LOW',
-        requiredSignal: need,
-        userSignal: have,
-        message: `The ${chosen.name} plan needs at least ${need}% signal strength. Yours is ${have}%. Buy a signal package to raise it, then upgrade.`
-      });
-    }
+    // Upgrades don't depend on signal strength (the upgrade page doesn't mention it either).
 
     // One payment under review per plan at a time.
     const pending = await UpgradeInvoice.findOne({ user: user._id, package: chosen._id, status: { $in: ['pending', 'disputed'] } }).lean();

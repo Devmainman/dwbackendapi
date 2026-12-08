@@ -20,6 +20,22 @@ export const getPublicSettings = async (req, res) => {
         logo: settings.logo || '',
         icon: settings.icon || '',
         dashboardTheme: settings.dashboardTheme || 'amber',
+        // Public site: contact details, social links and the referral commission (Refer a friend page).
+        supportEmail: settings.supportEmail || '',
+        supportPhone: settings.supportPhone || '',
+        supportWhatsapp: settings.supportWhatsapp || '',
+        companyAddress: settings.companyAddress || '',
+        socials: {
+          telegram: settings.socialTelegram || '',
+          x: settings.socialX || '',
+          instagram: settings.socialInstagram || '',
+          facebook: settings.socialFacebook || '',
+          linkedin: settings.socialLinkedin || '',
+          youtube: settings.socialYoutube || ''
+        },
+        // Fixed reward per friend who signs up, in the base currency (same fallback the signup uses).
+        referralReward: Number(settings.referralCommission) || 0.1,
+        baseCurrency: settings.defaultCurrency || 'USD',
       },
     });
   } catch (error) {

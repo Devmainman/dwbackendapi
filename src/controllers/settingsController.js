@@ -8,7 +8,10 @@ import Setting from '../models/Setting.js';
 import { UPLOAD_ROOT } from '../config/paths.js';
 import { sendMail, MailNotConfigured } from '../services/mailer.js';
 
-const STRINGS = ['websiteName', 'frontendURL', 'logoutUrl', 'smtpHost', 'smtpUsername', 'smtpMailFromName', 'smtpMailFromAddress'];
+const STRINGS = ['websiteName', 'frontendURL', 'logoutUrl', 'smtpHost', 'smtpUsername', 'smtpMailFromName', 'smtpMailFromAddress',
+  'supportEmail', 'supportPhone', 'supportWhatsapp', 'companyAddress'];
+// Social links on the public site: full https:// links, or empty.
+const SOCIALS = ['socialTelegram', 'socialX', 'socialInstagram', 'socialFacebook', 'socialLinkedin', 'socialYoutube'];
 import { SIGNAL_FEATURES, clearSignalCache } from '../services/signal.js';
 const SIGNAL_KEYS = Object.keys(SIGNAL_FEATURES);
 // Same set the global upload filter in app.js allows (no SVG: it can carry scripts).
@@ -73,6 +76,9 @@ async function buildUpdate(body = {}, files = {}) {
   if (body.frontendURL !== undefined) set.frontendURL = url(body.frontendURL, 'Frontend URL');
   if (body.logoutUrl !== undefined) set.logoutUrl = url(body.logoutUrl, 'Logout URL');
   if (set.smtpMailFromAddress && !EMAIL_RX.test(set.smtpMailFromAddress)) throw new BadInput('Mail from address must be a valid email');
+  if (set.supportEmail && !EMAIL_RX.test(set.supportEmail)) throw new BadInput('Support email must be a valid email');
+  if (body.companyAddress !== undefined) set.companyAddress = String(body.companyAddress ?? '').trim().slice(0, 600);
+  for (const k of SOCIALS) if (body[k] !== undefined) set[k] = url(body[k], 'Social link');
 
   if (body.referralCommission !== undefined) set.referralCommission = num(body.referralCommission, 'Referral commission');
   if (body.smtpPort !== undefined && body.smtpPort !== '') set.smtpPort = num(body.smtpPort, 'SMTP port', { min: 1, max: 65535, int: true });
