@@ -101,7 +101,7 @@ import { publicFaqRouter, adminFaqRouter } from './routes/faqRoutes.js';
 import { rewardRouter, adminRewardRouter, adminRewardInvoiceRouter } from './routes/rewardRoutes.js';
 import { cryptoRouter, adminCryptoRouter, publicCryptoRouter } from './routes/cryptoRoutes.js';
 import publicMarketRouter from './routes/publicMarketRoutes.js';
-import { publicSiteRouter, adminSitePagesRouter } from './routes/publicSiteRoutes.js';
+import { publicSiteRouter, adminSitePagesRouter, adminTestimonialsRouter } from './routes/publicSiteRoutes.js';
 import walletRoutes from './routes/walletRoutes.js';
 import stockRoutes from './routes/stockRoutes.js';
 import stakingRoutes from './routes/stakingRoutes.js';
@@ -285,6 +285,7 @@ app.use('/api/public/crypto', publicCryptoRouter); // no auth: coins shown on th
 app.use('/api/public/markets', publicMarketRouter); // no auth: live prices for the landing page
 app.use('/api/public/site', publicSiteRouter); // no auth: public website pages (markets, products, text pages)
 app.use('/api/admin/site-pages', adminSitePagesRouter);
+app.use('/api/admin/testimonials', adminTestimonialsRouter);
 app.use('/api/admin/blog', adminBlogRouter);
 app.use('/api/public/faq', publicFaqRouter);
 app.use('/api/admin/faq', adminFaqRouter);

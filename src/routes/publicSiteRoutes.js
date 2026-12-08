@@ -16,6 +16,7 @@ import { StakingPlan } from '../models/Staking.js';
 import { Property as RealEstate } from '../models/RealEstate.js';
 import { StockAsset } from '../models/Stock.js';
 import SitePage, { SITE_PAGE_SLUGS, DEFAULT_PAGES } from '../models/SitePage.js';
+import Testimonial from '../models/Testimonial.js';
 import { getBaseCurrency } from '../services/fx.js';
 
 export const publicSiteRouter = express.Router();
@@ -61,7 +62,7 @@ publicSiteRouter.get('/traders', async (_req, res) => {
   try {
     const [rows, currency] = await Promise.all([
       Trader.find({ isActive: true }).sort({ 'performance.roi': -1 }).limit(60)
-        .select('traderId username fullName avatar country tradingStyle markets verified verificationLevel settings.commissionRate settings.minCopyAmount settings.allowCopying').lean(),
+        .select('traderId username fullName avatar country tradingStyle markets verified verificationLevel settings.commissionRate settings.minCopyAmount settings.allowCopying performance.winRate performance.totalTrades performance.successfulTrades').lean(),
       getBaseCurrency()
     ]);
     ok(res, {
@@ -69,7 +70,10 @@ publicSiteRouter.get('/traders', async (_req, res) => {
       traders: rows.map((t) => ({
         id: t.traderId, username: t.username, fullName: t.fullName, avatar: t.avatar, country: t.country,
         styles: t.tradingStyle || [], markets: t.markets || [], badge: traderBadge(t),
-        profitShare: t.settings?.commissionRate || 0, minCopy: t.settings?.minCopyAmount || 0, accepting: t.settings?.allowCopying !== false
+        profitShare: t.settings?.commissionRate || 0, minCopy: t.settings?.minCopyAmount || 0, accepting: t.settings?.allowCopying !== false,
+        // From the trader's recorded closed trades (followers are not shown: part of that count is a starting audience).
+        winRate: t.performance?.winRate || 0, trades: t.performance?.totalTrades || 0,
+        wins: t.performance?.successfulTrades || 0, losses: Math.max(0, (t.performance?.totalTrades || 0) - (t.performance?.successfulTrades || 0))
       }))
     });
   } catch { fail(res); }
@@ -103,6 +107,49 @@ publicSiteRouter.get('/real-estate', async (_req, res) => {
     ]);
     ok(res, { currency, projects: rows.map((p) => ({ ...p, image: (p.images || [])[0] || '', images: undefined })) });
   } catch { fail(res); }
+});
+
+/* ------------------------------ testimonials ------------------------------ */
+
+publicSiteRouter.get('/testimonials', async (_req, res) => {
+  try {
+    const rows = await Testimonial.find({ published: true }).sort({ sortOrder: 1, createdAt: -1 }).limit(24).select('name role quote rating -_id').lean();
+    ok(res, { testimonials: rows }, 120);
+  } catch { fail(res); }
+});
+
+export const adminTestimonialsRouter = express.Router();
+adminTestimonialsRouter.use(authenticate, isAdmin);
+const cleanTestimonial = (b = {}) => {
+  const name = String(b.name || '').trim().slice(0, 80);
+  const quote = String(b.quote || '').trim().slice(0, 600);
+  if (!name) throw Object.assign(new Error('Enter the customer’s name'), { status: 400 });
+  if (quote.length < 10) throw Object.assign(new Error('Enter what the customer said (at least 10 characters)'), { status: 400 });
+  const rating = Math.round(Number(b.rating) || 5);
+  return { name, quote, role: String(b.role || '').trim().slice(0, 80), rating: Math.min(5, Math.max(1, rating)), published: b.published !== false && b.published !== 'false', sortOrder: Number(b.sortOrder) || 0 };
+};
+const sendErr = (res, e, fallback) => res.status(e.status || 500).json({ success: false, message: e.status ? e.message : fallback });
+adminTestimonialsRouter.get('/', async (_req, res) => {
+  try { res.json({ success: true, data: await Testimonial.find({}).sort({ sortOrder: 1, createdAt: -1 }).lean() }); } catch (e) { sendErr(res, e, 'Could not load testimonials'); }
+});
+adminTestimonialsRouter.post('/', async (req, res) => {
+  try { const t = await Testimonial.create(cleanTestimonial(req.body)); res.status(201).json({ success: true, message: 'Testimonial added', data: t }); } catch (e) { sendErr(res, e, 'Could not add the testimonial'); }
+});
+adminTestimonialsRouter.put('/:id', async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id' });
+    const t = await Testimonial.findByIdAndUpdate(req.params.id, { $set: cleanTestimonial(req.body) }, { new: true }).lean();
+    if (!t) return res.status(404).json({ success: false, message: 'Testimonial not found' });
+    res.json({ success: true, message: 'Testimonial saved', data: t });
+  } catch (e) { sendErr(res, e, 'Could not save the testimonial'); }
+});
+adminTestimonialsRouter.delete('/:id', async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id' });
+    const t = await Testimonial.findByIdAndDelete(req.params.id);
+    if (!t) return res.status(404).json({ success: false, message: 'Testimonial not found' });
+    res.json({ success: true, message: 'Testimonial deleted' });
+  } catch (e) { sendErr(res, e, 'Could not delete the testimonial'); }
 });
 
 /* ------------------------------ text pages ------------------------------ */
