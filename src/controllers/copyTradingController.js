@@ -56,6 +56,7 @@ const publicTrader = (t, extra = {}) => ({
   commissionRate: t.settings?.commissionRate || 0,
   acceptingCopiers: t.isActive && t.settings?.allowCopying !== false,
   joinedDate: t.joinedDate,
+  tradingSince: t.tradingSince || null,
   // Live status: 'trading' (has open trades), 'online' (autopilot watching the market), 'offline'.
   status: !t.isActive ? 'offline'
     : t.autoTrading?.enabled ? (t.autoTrading.state === 'in_trade' ? 'trading' : 'online')

@@ -10,7 +10,7 @@ import { authenticate, isAdmin } from '../middleware/auth.js';
 import { instrumentMap, getInstrumentQuotes } from '../services/instrumentPrices.js';
 import { CATEGORIES } from '../models/Instrument.js';
 import Setting from '../models/Setting.js';
-import Trader, { traderBadge } from '../models/Trader.js';
+import Trader, { traderBadge, shownCopiers, refreshCopierCounts } from '../models/Trader.js';
 import SmartBot from '../models/SmartBot.js';
 import { StakingPlan } from '../models/Staking.js';
 import { Property as RealEstate } from '../models/RealEstate.js';
@@ -18,6 +18,7 @@ import { StockAsset } from '../models/Stock.js';
 import SitePage, { SITE_PAGE_SLUGS, DEFAULT_PAGES } from '../models/SitePage.js';
 import Testimonial from '../models/Testimonial.js';
 import { getBaseCurrency } from '../services/fx.js';
+import { fetchQuote } from '../services/stockPrices.js';
 
 export const publicSiteRouter = express.Router();
 export const adminSitePagesRouter = express.Router();
@@ -56,13 +57,31 @@ publicSiteRouter.get('/stocks', async (_req, res) => {
   } catch { fail(res); }
 });
 
+/* ------------------------------ home page markets card ------------------------------ */
+// Live quotes for the rows on the home page Markets card (crypto comes from the browser's own feed).
+const SHOWCASE = [['AAPL', 'AAPL'], ['NFLX', 'NFLX'], ['ADBE', 'ADBE'], ['GBP', 'GBP=X'], ['ZAR', 'ZAR=X']];
+let showcase = { at: 0, rows: null };
+publicSiteRouter.get('/showcase', async (_req, res) => {
+  try {
+    if (!showcase.rows || Date.now() - showcase.at > 60 * 1000) {
+      const got = await Promise.all(SHOWCASE.map(([k, sym]) => fetchQuote(sym).then((q) => ({
+        k, price: q.price, change: q.previousClose ? ((q.price - q.previousClose) / q.previousClose) * 100 : 0
+      })).catch(() => null)));
+      const rows = got.filter(Boolean);
+      if (rows.length) showcase = { at: Date.now(), rows };
+    }
+    ok(res, { rows: showcase.rows || [] });
+  } catch { fail(res); }
+});
+
 /* ------------------------------ products (terms only) ------------------------------ */
 
 publicSiteRouter.get('/traders', async (_req, res) => {
   try {
+    await refreshCopierCounts();
     const [rows, currency] = await Promise.all([
       Trader.find({ isActive: true }).sort({ 'performance.roi': -1 }).limit(60)
-        .select('traderId username fullName avatar country tradingStyle markets verified verificationLevel settings.commissionRate settings.minCopyAmount settings.allowCopying performance.winRate performance.totalTrades performance.successfulTrades').lean(),
+        .select('traderId username fullName avatar country tradingStyle markets verified verificationLevel settings.commissionRate settings.minCopyAmount settings.allowCopying performance.winRate performance.totalTrades performance.successfulTrades socialStats.followers socialStats.baseCopiers socialStats.activeCopiers').lean(),
       getBaseCurrency()
     ]);
     ok(res, {
@@ -71,7 +90,9 @@ publicSiteRouter.get('/traders', async (_req, res) => {
         id: t.traderId, username: t.username, fullName: t.fullName, avatar: t.avatar, country: t.country,
         styles: t.tradingStyle || [], markets: t.markets || [], badge: traderBadge(t),
         profitShare: t.settings?.commissionRate || 0, minCopy: t.settings?.minCopyAmount || 0, accepting: t.settings?.allowCopying !== false,
-        // From the trader's recorded closed trades (followers are not shown: part of that count is a starting audience).
+        // Same follower and copier counts the app shows on the trader's profile.
+        followers: t.socialStats?.followers || 0, copiers: shownCopiers(t),
+        // From the trader's recorded closed trades.
         winRate: t.performance?.winRate || 0, trades: t.performance?.totalTrades || 0,
         wins: t.performance?.successfulTrades || 0, losses: Math.max(0, (t.performance?.totalTrades || 0) - (t.performance?.successfulTrades || 0))
       }))

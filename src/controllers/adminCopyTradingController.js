@@ -48,6 +48,16 @@ const profileFields = (body) => {
   if (body.markets !== undefined) out.markets = toList(body.markets).filter((s) => MARKETS.includes(s));
   if (EXPERIENCE.includes(body.tradingExperience)) out.tradingExperience = body.tradingExperience;
   if (RISK.includes(body.riskLevel)) out['riskMetrics.riskLevel'] = body.riskLevel;
+  if (body.tradingSince !== undefined) {
+    if (body.tradingSince === null || body.tradingSince === '') out.tradingSince = null;
+    else {
+      const raw = asString(String(body.tradingSince), 40);
+      // A plain date is stored at midday UTC so it shows as the same day in every time zone.
+      const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00Z` : raw);
+      if (Number.isNaN(d.getTime()) || d.getFullYear() < 1970 || d.getTime() > Date.now() + 86400000) throw new HttpError(400, 'Trading since must be a past date');
+      out.tradingSince = d;
+    }
+  }
   return out;
 };
 

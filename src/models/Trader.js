@@ -98,6 +98,7 @@ const traderSchema = new mongoose.Schema({
 
   lastActive: { type: Date, default: Date.now },
   joinedDate: { type: Date, default: Date.now },
+  tradingSince: { type: Date, default: null },     // set by admin; shown as "Trading since" (falls back to first trade / join date)
   isActive: { type: Boolean, default: true },
   metadata: { type: Object, default: {} }
 }, {
