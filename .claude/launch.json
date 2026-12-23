@@ -4,8 +4,14 @@
     {
       "name": "frontend-preview",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--prefix", "../tradingfrontend", "vite", "../tradingfrontend", "--port", "5174", "--strictPort", "--mode", "preview-local"],
+      "runtimeArgs": ["--prefix", "../dwuser", "vite", "../dwuser", "--port", "5174", "--strictPort", "--mode", "preview-local"],
       "port": 5174
+    },
+    {
+      "name": "admin-preview",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--prefix", "../dwadmin", "vite", "../dwadmin", "--port", "5175", "--strictPort", "--mode", "preview-local"],
+      "port": 5175
     }
   ]
 }
